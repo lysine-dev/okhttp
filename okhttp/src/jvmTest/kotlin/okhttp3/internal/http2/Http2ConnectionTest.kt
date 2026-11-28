@@ -192,6 +192,103 @@ class Http2ConnectionTest {
     assertArrayEquals("fghi".toByteArray(), data2.data)
   }
 
+  @Test fun peerSetsSmallInitialWindowSize() {
+    peer.setClient(true)
+
+    val windowSize = 4096
+    val payload = ByteArray(5221) { it.toByte() }
+    peer.sendFrame().settings(Settings().set(Settings.INITIAL_WINDOW_SIZE, windowSize))
+    peer.acceptFrame() // ACK
+    peer.acceptFrame() // PING
+    peer.sendFrame().ping(true, Http2Connection.AWAIT_PING, 0)
+    peer.acceptFrame() // HEADERS STREAM 3
+    peer.acceptFrame() // DATA STREAM 3 (4096 bytes)
+    peer.sendFrame().windowUpdate(3, windowSize.toLong())
+    peer.acceptFrame() // DATA STREAM 3 (remaining 1125 bytes)
+    peer.play()
+
+    val connection = connect(peer)
+    connection.writePingAndAwaitPong()
+    val stream = connection.newStream(headerEntries("a", "android"), true)
+    stream.writeTimeout().timeout(2, TimeUnit.SECONDS)
+
+    stream.sink.buffer().use { sink ->
+      sink.write(payload)
+    }
+
+    peer.takeFrame() // PING
+    assertThat(peer.takeFrame().type).isEqualTo(Http2.TYPE_HEADERS)
+    val data1 = peer.takeFrame()
+    assertThat(data1.type).isEqualTo(Http2.TYPE_DATA)
+    assertThat(data1.streamId).isEqualTo(3)
+    assertThat(data1.inFinished).isFalse()
+    assertThat(data1.data!!.size).isEqualTo(windowSize)
+    val data2 = peer.takeFrame()
+    assertThat(data2.type).isEqualTo(Http2.TYPE_DATA)
+    assertThat(data2.streamId).isEqualTo(3)
+    assertThat(data2.inFinished).isTrue()
+    assertThat(data2.data!!.size).isEqualTo(payload.size - windowSize)
+    assertArrayEquals(payload, data1.data!! + data2.data!!)
+  }
+
+  @Test fun connectionWriteWindowExhausted() {
+    peer.setClient(true)
+
+    val initialConnectionWindow = Settings.DEFAULT_INITIAL_WINDOW_SIZE
+    val firstBodySize = initialConnectionWindow - 4096
+    val secondBody = ByteArray(5000) { it.toByte() }
+
+    peer.sendFrame().settings(Settings())
+    peer.acceptFrame() // ACK
+    peer.acceptFrame() // PING
+    peer.sendFrame().ping(true, Http2Connection.AWAIT_PING, 0)
+    peer.acceptFrame() // HEADERS STREAM 3
+    var remainingFirst = firstBodySize
+    while (remainingFirst > 0) {
+      peer.acceptFrame() // DATA STREAM 3
+      remainingFirst -= minOf(Http2.INITIAL_MAX_FRAME_SIZE, remainingFirst)
+    }
+    peer.acceptFrame() // HEADERS STREAM 5
+    peer.acceptFrame() // DATA STREAM 5 (4096 bytes)
+    peer.sendFrame().windowUpdate(0, 4096L)
+    peer.acceptFrame() // DATA STREAM 5 (904 bytes)
+    peer.play()
+
+    val connection = connect(peer)
+    connection.writePingAndAwaitPong()
+    val stream1 = connection.newStream(headerEntries("a", "first"), true)
+    stream1.sink.write(Buffer().write(ByteArray(firstBodySize)), firstBodySize.toLong())
+    stream1.sink.flush()
+
+    val stream2 = connection.newStream(headerEntries("a", "second"), true)
+    stream2.writeTimeout().timeout(2, TimeUnit.SECONDS)
+    stream2.sink.buffer().use { sink ->
+      sink.write(secondBody)
+    }
+
+    peer.takeFrame() // PING
+    assertThat(peer.takeFrame().type).isEqualTo(Http2.TYPE_HEADERS)
+    var receivedFirst = 0
+    while (receivedFirst < firstBodySize) {
+      val f = peer.takeFrame()
+      assertThat(f.type).isEqualTo(Http2.TYPE_DATA)
+      assertThat(f.streamId).isEqualTo(3)
+      receivedFirst += f.data!!.size
+    }
+    assertThat(peer.takeFrame().type).isEqualTo(Http2.TYPE_HEADERS)
+    val data1 = peer.takeFrame()
+    assertThat(data1.type).isEqualTo(Http2.TYPE_DATA)
+    assertThat(data1.streamId).isEqualTo(5)
+    assertThat(data1.inFinished).isFalse()
+    assertThat(data1.data!!.size).isEqualTo(4096)
+    val data2 = peer.takeFrame()
+    assertThat(data2.type).isEqualTo(Http2.TYPE_DATA)
+    assertThat(data2.streamId).isEqualTo(5)
+    assertThat(data2.inFinished).isTrue()
+    assertThat(data2.data!!.size).isEqualTo(secondBody.size - 4096)
+    assertArrayEquals(secondBody, data1.data!! + data2.data!!)
+  }
+
   /**
    * Confirm that we account for discarded data frames. It's possible that data frames are in-flight
    * just prior to us canceling a stream.

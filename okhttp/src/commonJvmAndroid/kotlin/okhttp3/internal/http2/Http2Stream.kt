@@ -610,26 +610,47 @@ class Http2Stream internal constructor(
      */
     @Throws(IOException::class)
     private fun emitFrame(outFinishedOnLastFrame: Boolean) {
-      val toWrite: Long
-      val outFinished: Boolean
-      withLock {
-        writeTimeout.enter()
-        try {
-          while (writeBytesTotal >= writeBytesMaximum &&
+      var toWrite = 0L
+      var outFinished = false
+      var flushed = false
+      while (true) {
+        var shouldFlush = false
+        withLock {
+          if (writeBytesTotal >= writeBytesMaximum &&
             !finished &&
             !closed &&
-            errorCode == null
+            errorCode == null &&
+            !flushed
           ) {
-            waitForIo() // Wait until we receive a WINDOW_UPDATE for this stream.
+            shouldFlush = true
+          } else {
+            writeTimeout.enter()
+            try {
+              while (writeBytesTotal >= writeBytesMaximum &&
+                !finished &&
+                !closed &&
+                errorCode == null
+              ) {
+                waitForIo() // Wait until we receive a WINDOW_UPDATE for this stream.
+              }
+            } finally {
+              writeTimeout.exitAndThrowIfTimedOut()
+            }
+
+            checkOutNotClosed() // Kick out if the stream was reset or closed while waiting.
+            toWrite = minOf(writeBytesMaximum - writeBytesTotal, sendBuffer.size)
+            writeBytesTotal += toWrite
+            outFinished = outFinishedOnLastFrame && toWrite == sendBuffer.size
           }
+        }
+        if (!shouldFlush) break
+        writeTimeout.enter()
+        try {
+          connection.flush()
         } finally {
           writeTimeout.exitAndThrowIfTimedOut()
         }
-
-        checkOutNotClosed() // Kick out if the stream was reset or closed while waiting.
-        toWrite = minOf(writeBytesMaximum - writeBytesTotal, sendBuffer.size)
-        writeBytesTotal += toWrite
-        outFinished = outFinishedOnLastFrame && toWrite == sendBuffer.size
+        flushed = true
       }
 
       writeTimeout.enter()
