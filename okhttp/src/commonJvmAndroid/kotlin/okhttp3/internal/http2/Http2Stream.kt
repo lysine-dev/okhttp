@@ -610,47 +610,42 @@ class Http2Stream internal constructor(
      */
     @Throws(IOException::class)
     private fun emitFrame(outFinishedOnLastFrame: Boolean) {
-      var toWrite = 0L
-      var outFinished = false
-      var flushed = false
-      while (true) {
-        var shouldFlush = false
+      val mustWait =
         withLock {
-          if (writeBytesTotal >= writeBytesMaximum &&
+          writeBytesTotal >= writeBytesMaximum &&
             !finished &&
             !closed &&
-            errorCode == null &&
-            !flushed
-          ) {
-            shouldFlush = true
-          } else {
-            writeTimeout.enter()
-            try {
-              while (writeBytesTotal >= writeBytesMaximum &&
-                !finished &&
-                !closed &&
-                errorCode == null
-              ) {
-                waitForIo() // Wait until we receive a WINDOW_UPDATE for this stream.
-              }
-            } finally {
-              writeTimeout.exitAndThrowIfTimedOut()
-            }
-
-            checkOutNotClosed() // Kick out if the stream was reset or closed while waiting.
-            toWrite = minOf(writeBytesMaximum - writeBytesTotal, sendBuffer.size)
-            writeBytesTotal += toWrite
-            outFinished = outFinishedOnLastFrame && toWrite == sendBuffer.size
-          }
+            errorCode == null
         }
-        if (!shouldFlush) break
+      if (mustWait) {
         writeTimeout.enter()
         try {
           connection.flush()
         } finally {
           writeTimeout.exitAndThrowIfTimedOut()
         }
-        flushed = true
+      }
+
+      val toWrite: Long
+      val outFinished: Boolean
+      withLock {
+        writeTimeout.enter()
+        try {
+          while (writeBytesTotal >= writeBytesMaximum &&
+            !finished &&
+            !closed &&
+            errorCode == null
+          ) {
+            waitForIo() // Wait until we receive a WINDOW_UPDATE for this stream.
+          }
+        } finally {
+          writeTimeout.exitAndThrowIfTimedOut()
+        }
+
+        checkOutNotClosed() // Kick out if the stream was reset or closed while waiting.
+        toWrite = minOf(writeBytesMaximum - writeBytesTotal, sendBuffer.size)
+        writeBytesTotal += toWrite
+        outFinished = outFinishedOnLastFrame && toWrite == sendBuffer.size
       }
 
       writeTimeout.enter()

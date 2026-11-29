@@ -309,39 +309,28 @@ class Http2Connection internal constructor(
 
     var byteCount = byteCount
     while (byteCount > 0L) {
-      var toWrite = 0
-      var flushed = false
-      while (true) {
-        var shouldFlush = false
-        withLock {
-          if (writeBytesTotal >= writeBytesMaximum && !flushed) {
+      val mustWait = withLock { writeBytesTotal >= writeBytesMaximum && streams.containsKey(streamId) }
+      if (mustWait) writer.flush()
+
+      var toWrite: Int
+      withLock {
+        try {
+          while (writeBytesTotal >= writeBytesMaximum) {
+            // Before blocking, confirm that the stream we're writing is still open. It's possible
+            // that the stream has since been closed (such as if this write timed out.)
             if (!streams.containsKey(streamId)) {
               throw IOException("stream closed")
             }
-            shouldFlush = true
-          } else {
-            try {
-              while (writeBytesTotal >= writeBytesMaximum) {
-                // Before blocking, confirm that the stream we're writing is still open. It's possible
-                // that the stream has since been closed (such as if this write timed out.)
-                if (!streams.containsKey(streamId)) {
-                  throw IOException("stream closed")
-                }
-                wait() // Wait until we receive a WINDOW_UPDATE.
-              }
-            } catch (e: InterruptedException) {
-              Thread.currentThread().interrupt() // Retain interrupted status.
-              throw InterruptedIOException()
-            }
-
-            toWrite = minOf(byteCount, writeBytesMaximum - writeBytesTotal).toInt()
-            toWrite = minOf(toWrite, writer.maxDataLength())
-            writeBytesTotal += toWrite.toLong()
+            wait() // Wait until we receive a WINDOW_UPDATE.
           }
+        } catch (e: InterruptedException) {
+          Thread.currentThread().interrupt() // Retain interrupted status.
+          throw InterruptedIOException()
         }
-        if (!shouldFlush) break
-        writer.flush()
-        flushed = true
+
+        toWrite = minOf(byteCount, writeBytesMaximum - writeBytesTotal).toInt()
+        toWrite = minOf(toWrite, writer.maxDataLength())
+        writeBytesTotal += toWrite.toLong()
       }
 
       byteCount -= toWrite.toLong()
