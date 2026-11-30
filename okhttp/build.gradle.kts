@@ -1,6 +1,7 @@
 @file:Suppress("UnstableApiUsage")
 
 import okhttp3.buildsupport.platform
+import okhttp3.buildsupport.robolectricEnabled
 import okhttp3.buildsupport.testJavaVersion
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 import ru.vyarus.gradle.plugin.animalsniffer.AnimalSniffer
@@ -14,6 +15,7 @@ plugins {
   id("okhttp.jvm-conventions")
   id("okhttp.quality-conventions")
   id("okhttp.testing-conventions")
+  id("okhttp.robolectric-conventions")
   id("app.cash.burst")
   alias(libs.plugins.maven.sympathy)
 }
@@ -33,7 +35,7 @@ val copyKotlinTemplates =
   }
 
 // Build & use okhttp3/internal/idn/IdnaMappingTableInstance.kt
-val generateIdnaMappingTableConfiguration: Configuration by configurations.creating
+val generateIdnaMappingTableConfiguration = configurations.create("generateIdnaMappingTableConfiguration")
 dependencies {
   generateIdnaMappingTableConfiguration(projects.okhttpIdnaMappingTable)
 }
@@ -77,7 +79,7 @@ kotlin {
     // SDK 35 needs 17, for now avoid trying to run on
     // multiple robolectric versions, since device tests
     // do that
-    if (testJavaVersion >= 17) {
+    if (robolectricEnabled) {
       withHostTest {
         isIncludeAndroidResources = true
       }
@@ -102,6 +104,7 @@ kotlin {
 
     commonTest {
       dependencies {
+        implementation(projects.mockwebserver3Junit5)
         implementation(projects.okhttpTestingSupport)
         implementation(libs.assertk)
         implementation(libs.kotlin.test.annotations)
@@ -116,6 +119,7 @@ kotlin {
     androidMain {
       dependsOn(commonJvmAndroid)
       dependencies {
+        compileOnly(project.dependencies.platform(libs.bouncycastle.bom))
         compileOnly(libs.bouncycastle.bcprov)
         compileOnly(libs.bouncycastle.bcutil)
         compileOnly(libs.bouncycastle.bctls)
@@ -131,6 +135,7 @@ kotlin {
       dependencies {
         // These compileOnly dependencies must also be listed in applyOsgiMultiplatform() below.
         compileOnly(libs.conscrypt.openjdk)
+        compileOnly(project.dependencies.platform(libs.bouncycastle.bom))
         compileOnly(libs.bouncycastle.bcprov)
         compileOnly(libs.bouncycastle.bcutil)
         compileOnly(libs.bouncycastle.bctls)
@@ -141,7 +146,7 @@ kotlin {
       }
     }
 
-    val jvmTest by getting {
+    jvmTest {
       dependencies {
         implementation(libs.assertk)
         implementation(libs.conscrypt.openjdk)
@@ -164,7 +169,6 @@ kotlin {
         implementation(projects.mockwebserver)
         implementation(projects.mockwebserver3)
         implementation(projects.mockwebserver3Junit4)
-        implementation(projects.mockwebserver3Junit5)
         implementation(projects.okhttpBrotli)
         implementation(projects.okhttpCoroutines)
         implementation(projects.okhttpDnsoverhttps)
@@ -183,8 +187,8 @@ kotlin {
       }
     }
 
-    if (testJavaVersion >= 17) {
-      val androidHostTest by getting {
+    if (robolectricEnabled) {
+      named("androidHostTest") {
         dependencies {
           implementation(libs.androidx.junit)
           implementation(libs.assertk)
@@ -220,9 +224,9 @@ project.applyOsgiMultiplatform(
   "Bundle-SymbolicName: com.squareup.okhttp3",
 )
 
-val androidSignature by configurations.getting
-val jvmSignature by configurations.getting
-val checkstyleConfig by configurations.getting
+val androidSignature = configurations.getByName("androidSignature")
+val jvmSignature = configurations.getByName("jvmSignature")
+val checkstyleConfig = configurations.getByName("checkstyleConfig")
 
 // Animal Sniffer confirms we generally don't use APIs not on Java 8.
 configure<AnimalSnifferExtension> {
@@ -230,7 +234,7 @@ configure<AnimalSnifferExtension> {
   defaultTargets("jvmMain", "debug")
 }
 
-project.tasks.withType<AnimalSniffer> {
+project.tasks.withType<AnimalSniffer>().configureEach {
   if (targetName == "animalsnifferJvmMain") {
     animalsnifferSignatures = jvmSignature
   } else {
@@ -238,28 +242,18 @@ project.tasks.withType<AnimalSniffer> {
   }
 }
 
-afterEvaluate {
-  tasks.withType<Test> {
-    if (javaLauncher
-        .get()
-        .metadata.languageVersion
-        .asInt() < 9
-    ) {
-      // Work around robolectric requirements and limitations
-      // https://cs.android.com/android-studio/platform/tools/base/+/mirror-goog-studio-main:build-system/gradle-core/src/main/java/com/android/build/gradle/tasks/factory/AndroidUnitTest.java;l=339
-      allJvmArgs = allJvmArgs.filter { !it.startsWith("--add-opens") }
-    } else {
-      // Robolectric's FileDescriptor interceptor reaches into jdk.internal.access, which isn't
-      // exported to the unnamed module. Android 17 (API 37) images hit it on startup.
-      jvmArgs("--add-exports=java.base/jdk.internal.access=ALL-UNNAMED")
-    }
+if (testJavaVersion >= 9) {
+  tasks.withType<Test>().configureEach {
+    // Robolectric's FileDescriptor interceptor reaches into jdk.internal.access, which isn't
+    // exported to the unnamed module. Android 17 (API 37) images hit it on startup.
+    jvmArgs("--add-exports=java.base/jdk.internal.access=ALL-UNNAMED")
   }
 }
 
 // Work around issue 8826, where the Sentry SDK assumes that OkHttp's internal-visibility symbols
 // will be suffixed '$okhttp' in deployable artifacts. This isn't intended to be a published API,
 // but it's easy enough for us to keep it working. https://github.com/lysine-dev/okhttp/issues/8826
-tasks.withType<KotlinCompile> {
+tasks.withType<KotlinCompile>().configureEach {
   compilerOptions {
     freeCompilerArgs.addAll("-module-name=okhttp", "-Xexpect-actual-classes")
   }

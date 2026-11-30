@@ -17,6 +17,7 @@ package okhttp3.internal.connection
 
 import assertk.assertThat
 import assertk.assertions.containsExactlyInAnyOrder
+import assertk.assertions.hasMessage
 import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
@@ -29,14 +30,16 @@ import java.security.cert.CertificateException
 import javax.net.ssl.SSLException
 import javax.net.ssl.SSLHandshakeException
 import javax.net.ssl.SSLSocket
+import kotlin.test.assertFailsWith
 import okhttp3.ConnectionSpec
 import okhttp3.FakeDns
 import okhttp3.OkHttpClientTestRule
 import okhttp3.Route
 import okhttp3.TestValueFactory
 import okhttp3.TlsVersion
-import okhttp3.internal.dns.EchRetryConfig
 import okhttp3.internal.dns.ResourceRecord
+import okhttp3.internal.ech.EchRetryPlan
+import okhttp3.internal.ech.EchUntrustedException
 import okhttp3.internal.platform.Platform
 import okhttp3.testing.PlatformRule
 import okhttp3.tls.internal.TlsUtil.localhost
@@ -52,16 +55,16 @@ class RetryConnectionTest {
   private val retryableException = SSLHandshakeException("Simulated handshake exception")
   private val echRetryException = SSLHandshakeException("ECH Mismatch with updated config")
   private val echDisabledException = SSLHandshakeException("ECH Mismatch without config")
-  private val echRetryConfig =
-    EchRetryConfig(
+  private val echRetryPlan =
+    EchRetryPlan.getOrNull(
+      publicName = "public.tls-ech.dev",
       configList = "retry config".encodeUtf8(),
-      publicHostname = "public.tls-ech.dev",
-    )
-  private val echDisabledConfig =
-    EchRetryConfig(
+    )!!
+  private val echDisabledPlan =
+    EchRetryPlan.getOrNull(
+      publicName = "public.tls-ech.dev",
       configList = null,
-      publicHostname = "public.tls-ech.dev",
-    )
+    )!!
 
   @RegisterExtension
   val clientTestRule = OkHttpClientTestRule()
@@ -71,10 +74,10 @@ class RetryConnectionTest {
     PlatformRule(
       platform =
         object : Platform() {
-          override fun getEchRetryConfig(exception: SSLException): EchRetryConfig? =
+          override fun echRetryPlan(exception: SSLException): EchRetryPlan? =
             when {
-              exception === echRetryException -> echRetryConfig
-              exception === echDisabledException -> echDisabledConfig
+              exception === echRetryException -> echRetryPlan
+              exception === echDisabledException -> echDisabledPlan
               else -> null
             }
         },
@@ -88,7 +91,7 @@ class RetryConnectionTest {
 
   @Test fun nonRetryableIOException() {
     val exception = IOException("Non-handshake exception")
-    assertThat(retryTlsHandshake(exception)).isFalse()
+    assertThat(attemptAnotherConnectionSpec(exception)).isFalse()
   }
 
   @Test fun nonRetryableSSLHandshakeException() {
@@ -96,11 +99,11 @@ class RetryConnectionTest {
       SSLHandshakeException("Certificate handshake exception").apply {
         initCause(CertificateException())
       }
-    assertThat(retryTlsHandshake(exception)).isFalse()
+    assertThat(attemptAnotherConnectionSpec(exception)).isFalse()
   }
 
   @Test fun retryableSSLHandshakeException() {
-    assertThat(retryTlsHandshake(retryableException)).isTrue()
+    assertThat(attemptAnotherConnectionSpec(retryableException)).isTrue()
   }
 
   @Test fun echRetryConfigIsUsedOnceWithoutTlsFallback() {
@@ -117,9 +120,9 @@ class RetryConnectionTest {
     val attempt1 = attempt0.nextConnectionSpec(connectionSpecs, socket, echRetryException)
 
     assertThat(attempt1).isNotNull()
-    assertThat(attempt1!!.route.echConfigList).isEqualTo(echRetryConfig.configList)
+    assertThat(attempt1!!.route.echConfigList).isEqualTo(echRetryPlan.configList)
     assertThat(attempt1.isTlsFallback).isFalse()
-    assertThat(verifiedHostnames).isEqualTo(listOf(echRetryConfig.publicHostname))
+    assertThat(verifiedHostnames).isEqualTo(listOf(echRetryPlan.publicName))
 
     verifiedHostnames.clear()
     val attempt2 = attempt1.nextConnectionSpec(connectionSpecs, socket, retryableException)
@@ -169,7 +172,7 @@ class RetryConnectionTest {
     assertThat(attempt1).isNotNull()
     assertThat(attempt1!!.route.socketAddress.address).isEqualTo(originalAddresses[0])
     assertThat(attempt1.route.socketAddress.address).isNotEqualTo(newAddress)
-    assertThat(verifiedHostnames).isEqualTo(listOf(echRetryConfig.publicHostname))
+    assertThat(verifiedHostnames).isEqualTo(listOf(echRetryPlan.publicName))
     dns.assertRequests(hostname)
     socket.close()
   }
@@ -186,10 +189,13 @@ class RetryConnectionTest {
         .planWithCurrentOrInitialConnectionSpec(connectionSpecs, socket)
 
     // not retried because validation failed
-    val attempt1 = attempt0.nextConnectionSpec(connectionSpecs, socket, echRetryException)
+    val e =
+      assertFailsWith<EchUntrustedException> {
+        attempt0.nextConnectionSpec(connectionSpecs, socket, echRetryException)
+      }
+    assertThat(e).hasMessage("public_name 'public.tls-ech.dev' not verified")
 
-    assertThat(attempt1).isNull()
-    assertThat(verifiedHostnames).isEqualTo(listOf(echRetryConfig.publicHostname))
+    assertThat(verifiedHostnames).isEqualTo(listOf(echRetryPlan.publicName))
     socket.close()
   }
 
@@ -214,7 +220,7 @@ class RetryConnectionTest {
     assertThat(attempt1).isNotNull()
     assertThat(attempt1!!.route.echConfigList).isNull()
     assertThat(attempt1.isTlsFallback).isFalse()
-    assertThat(verifiedHostnames).isEqualTo(listOf(echDisabledConfig.publicHostname))
+    assertThat(verifiedHostnames).isEqualTo(listOf(echDisabledPlan.publicName))
 
     // Having disabled ECH once, we don't do it again.
     verifiedHostnames.clear()
@@ -243,16 +249,11 @@ class RetryConnectionTest {
 
     val attempt1 = attempt0.nextConnectionSpec(connectionSpecs, socket, echRetryException)
     assertThat(attempt1).isNotNull()
-    assertThat(attempt1!!.route.echConfigList).isEqualTo(echRetryConfig.configList)
+    assertThat(attempt1!!.route.echConfigList).isEqualTo(echRetryPlan.configList)
 
-    // A second retry config is not honored.
+    // At most two attempts are made.
     assertThat(attempt1.nextConnectionSpec(connectionSpecs, socket, echRetryException)).isNull()
-
-    // But securely disabling ECH is.
-    val attempt2 = attempt1.nextConnectionSpec(connectionSpecs, socket, echDisabledException)
-    assertThat(attempt2).isNotNull()
-    assertThat(attempt2!!.route.echConfigList).isNull()
-    socket.close()
+    assertThat(attempt1.nextConnectionSpec(connectionSpecs, socket, echDisabledException)).isNull()
   }
 
   @Test fun someFallbacksSupported() {
@@ -319,7 +320,10 @@ class RetryConnectionTest {
    *
    * https://www.rfc-editor.org/rfc/rfc9849.html#section-1
    */
-  private fun createEchSocket(): SSLSocket = createSocketWithEnabledProtocols(TlsVersion.TLS_1_3, TlsVersion.TLS_1_2)
+  private fun createEchSocket(): SSLSocket {
+    platform.assumeNotJdk8Alpn()
+    return createSocketWithEnabledProtocols(TlsVersion.TLS_1_3, TlsVersion.TLS_1_2)
+  }
 
   private fun createSocketWithEnabledProtocols(vararg tlsVersions: TlsVersion): SSLSocket =
     (handshakeCertificates.sslSocketFactory().createSocket() as SSLSocket).apply {

@@ -18,7 +18,6 @@ package okhttp3.internal.connection
 import java.io.IOException
 import java.net.ConnectException
 import java.net.HttpURLConnection
-import java.net.NoRouteToHostException
 import java.net.ProtocolException
 import java.net.Proxy
 import java.net.Socket as JavaNetSocket
@@ -35,14 +34,17 @@ import okhttp3.Handshake.Companion.handshake
 import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Route
+import okhttp3.internal.OkHttpInternalApi
 import okhttp3.internal.closeQuietly
 import okhttp3.internal.concurrent.TaskRunner
 import okhttp3.internal.concurrent.withLock
 import okhttp3.internal.connection.RoutePlanner.ConnectResult
-import okhttp3.internal.dns.EchRetryConfig
+import okhttp3.internal.ech.EchRetryPlan
+import okhttp3.internal.ech.EchUntrustedException
 import okhttp3.internal.http.ExchangeCodec
 import okhttp3.internal.http1.Http1ExchangeCodec
 import okhttp3.internal.platform.Platform
+import okhttp3.internal.tls.CertificateBlocklist
 import okhttp3.internal.tls.OkHostnameVerifier
 import okhttp3.internal.toHostHeader
 
@@ -57,6 +59,7 @@ import okhttp3.internal.toHostHeader
  * Each step may fail. If a retry is possible, a new instance is created with the next plan, which
  * will be configured differently.
  */
+@OkHttpInternalApi
 class ConnectPlan internal constructor(
   private val taskRunner: TaskRunner,
   private val connectionPool: RealConnectionPool,
@@ -75,7 +78,7 @@ class ConnectPlan internal constructor(
   private val tunnelRequest: Request?,
   internal val connectionSpecIndex: Int,
   internal val isTlsFallback: Boolean,
-  private val echRetryConfig: EchRetryConfig? = null,
+  private val echRetryPlan: EchRetryPlan? = null,
 ) : RoutePlanner.Plan,
   ExchangeCodec.Carrier {
   /** True if this connect was canceled; typically because it lost a race. */
@@ -106,7 +109,7 @@ class ConnectPlan internal constructor(
     tunnelRequest: Request? = this.tunnelRequest,
     connectionSpecIndex: Int = this.connectionSpecIndex,
     isTlsFallback: Boolean = this.isTlsFallback,
-    echRetryConfig: EchRetryConfig? = this.echRetryConfig,
+    echRetryPlan: EchRetryPlan? = this.echRetryPlan,
   ): ConnectPlan =
     ConnectPlan(
       taskRunner = taskRunner,
@@ -125,7 +128,7 @@ class ConnectPlan internal constructor(
       tunnelRequest = tunnelRequest,
       connectionSpecIndex = connectionSpecIndex,
       isTlsFallback = isTlsFallback,
-      echRetryConfig = echRetryConfig,
+      echRetryPlan = echRetryPlan,
     )
 
   override fun connectTcp(): ConnectResult {
@@ -382,6 +385,10 @@ class ConnectPlan internal constructor(
             "Hostname ${address.url.host} not verified (no certificates)",
           )
         }
+      } else if (CertificateBlocklist.isBlocklisted(unverifiedHandshake)) {
+        throw SSLPeerUnverifiedException(
+          "Hostname ${address.url.host} not verified (blocklisted by OkHttp)",
+        )
       }
 
       val certificatePinner = address.certificatePinner!!
@@ -426,6 +433,10 @@ class ConnectPlan internal constructor(
   /**
    * To make an HTTPS connection over an HTTP proxy, send an unencrypted CONNECT request to create
    * the proxy connection. This may need to be retried if the proxy requires authorization.
+   *
+   * Retries on the same connection (when the proxy does not send `Connection: close`) share the
+   * same [MAX_TUNNEL_ATTEMPTS] budget as reconnects after `Connection: close`, so a misbehaving
+   * proxy cannot trap this loop indefinitely. See https://github.com/square/okhttp/issues/9477.
    */
   @Throws(IOException::class)
   private fun createTunnel(): Request? {
@@ -433,6 +444,8 @@ class ConnectPlan internal constructor(
     // Make an SSL Tunnel on the first message pair of each SSL + proxy connection.
     val url = route.address.url
     val requestLine = "CONNECT ${url.toHostHeader(includeDefaultPort = true)} HTTP/1.1"
+    // Count prior reconnects so keep-alive and Connection: close retries share one budget.
+    var tunnelAttempts = attempt
     while (true) {
       val tunnelCodec =
         Http1ExchangeCodec(
@@ -463,6 +476,13 @@ class ConnectPlan internal constructor(
 
           if ("close".equals(response.header("Connection"), ignoreCase = true)) {
             return nextRequest
+          }
+
+          tunnelAttempts++
+          if (tunnelAttempts >= MAX_TUNNEL_ATTEMPTS) {
+            throw ProtocolException(
+              "Too many tunnel connections attempted: $MAX_TUNNEL_ATTEMPTS",
+            )
           }
         }
 
@@ -501,29 +521,20 @@ class ConnectPlan internal constructor(
     sslSocket: SSLSocket,
     sslException: SSLException,
   ): ConnectPlan? {
-    if (!retryOnConnectionFailure) return null
+    // If this was an ECH retry, don't retry again.
+    if (echRetryPlan != null) return null
 
-    val offeredEchRetryConfig = Platform.get().getEchRetryConfig(sslException)
-    if (offeredEchRetryConfig != null) {
-      // TODO should we emit an event that we considered ech retry?
-
-      // https://www.rfc-editor.org/rfc/rfc9849.html#section-6.1.6
-      val retryable =
-        when (offeredEchRetryConfig.configList) {
-          // The server securely disabled ECH. Retry unless we already disabled ECH.
-          null -> echRetryConfig == null || echRetryConfig.configList != null
-
-          // A retry config in response to a retry config signals a misconfigured server.
-          else -> echRetryConfig == null
-        }
-      if (!retryable) return null
-
-      // Validate the publicHostname against the session certificate
-      // The session is protected by the outer client hello (e.g. cloudflare-ech.com)
-      // not the origin server
+    val nextEchRetryPlan = Platform.get().echRetryPlan(sslException)
+    if (nextEchRetryPlan != null) {
+      // Validate the publicHostname against the session certificate. The session is protected by
+      // the outer client hello (e.g. cloudflare-ech.com), not the origin server. If this fails,
+      // we must not retry further.
       val hostnameVerifier = route.address.hostnameVerifier!!
-      if (!hostnameVerifier.verify(offeredEchRetryConfig.publicHostname, sslSocket.session)) {
-        return null
+      if (!hostnameVerifier.verify(nextEchRetryPlan.publicName, sslSocket.session)) {
+        throw EchUntrustedException(
+          "public_name '${nextEchRetryPlan.publicName}' not verified",
+          sslException,
+        )
       }
 
       return copy(
@@ -532,16 +543,17 @@ class ConnectPlan internal constructor(
             address = route.address,
             proxy = route.proxy,
             socketAddress = route.socketAddress,
-            echConfigList = offeredEchRetryConfig.configList,
+            echConfigList = nextEchRetryPlan.configList,
           ),
-        // echRetryConfig.configList is possibly null to retry with ECH disabled
-        echRetryConfig = offeredEchRetryConfig,
+        echRetryPlan = nextEchRetryPlan,
       )
     }
 
-    // If this was already in response to an ech retry, we are done for this
-    // connection
-    if (echRetryConfig != null || !retryTlsHandshake(sslException)) return null
+    // If recovery is configured off, don't retry.
+    if (!retryOnConnectionFailure) return null
+
+    // If the exception is not recoverable, don't retry.
+    if (!attemptAnotherConnectionSpec(sslException)) return null
 
     return nextCompatibleConnectionSpec(connectionSpecs, sslSocket)
   }
@@ -619,7 +631,7 @@ class ConnectPlan internal constructor(
       tunnelRequest = tunnelRequest,
       connectionSpecIndex = connectionSpecIndex,
       isTlsFallback = isTlsFallback,
-      echRetryConfig = echRetryConfig,
+      echRetryPlan = echRetryPlan,
     )
 
   fun closeQuietly() {

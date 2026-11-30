@@ -309,6 +309,9 @@ class Http2Connection internal constructor(
 
     var byteCount = byteCount
     while (byteCount > 0L) {
+      val mustWait = withLock { writeBytesTotal >= writeBytesMaximum && streams.containsKey(streamId) }
+      if (mustWait) writer.flush()
+
       var toWrite: Int
       withLock {
         try {
@@ -662,6 +665,14 @@ class Http2Connection internal constructor(
       if (inFinished) {
         dataStream.receiveHeaders(Headers.EMPTY, true)
       }
+    }
+
+    override fun dataPadding(
+      streamId: Int,
+      length: Int,
+    ) {
+      updateConnectionFlowControl(length.toLong())
+      getStream(streamId)?.source?.receivePadding(length.toLong())
     }
 
     override fun headers(

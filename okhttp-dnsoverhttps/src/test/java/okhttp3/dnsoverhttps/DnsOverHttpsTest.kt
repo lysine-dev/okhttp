@@ -21,7 +21,9 @@ import assertk.assertions.containsExactly
 import assertk.assertions.hasMessage
 import assertk.assertions.hasSize
 import assertk.assertions.isEqualTo
+import assertk.assertions.isGreaterThan
 import assertk.assertions.isInstanceOf
+import assertk.assertions.isNotNull
 import assertk.assertions.isNull
 import assertk.assertions.isTrue
 import java.io.EOFException
@@ -239,6 +241,14 @@ class DnsOverHttpsTest(
   }
 
   @Test
+  fun lookupFailsGracefullyForMalformedHostname() {
+    assumeTrue(entryPoint == EntryPoint.Lookup)
+    assertFailsWith<UnknownHostException> {
+      dns.lookup("internet ")
+    }
+  }
+
+  @Test
   fun lookupReturnsNormallyIfIpv4FailsAndIpv6Succeeds() {
     assumeTrue(entryPoint == EntryPoint.Lookup)
 
@@ -307,6 +317,20 @@ class DnsOverHttpsTest(
       }
     val rootCause = e.cause ?: e
     assertThat(rootCause).isInstanceOf<EOFException>()
+  }
+
+  @Test
+  fun failOnHttpErrorResponse() {
+    server.sequenceIndexToOverride[0] =
+      MockResponse
+        .Builder()
+        .code(429)
+        .build()
+    val e =
+      assertFailsWith<UnknownHostException> {
+        dns(entryPoint, "lysine.dev")
+      }
+    assertThat(e).hasMessage("response: 429 Client Error")
   }
 
   // TODO GET preferred order - with tests to confirm this
@@ -382,6 +406,11 @@ class DnsOverHttpsTest(
     assertThat(httpsRequest1!!.method).isEqualTo("POST")
     assertThat(httpsRequest1.url.encodedQuery)
       .isEqualTo("ct")
+    // Cloudflare fails on chunked encoding
+    assertThat(httpsRequest1.headers["Content-Length"]?.toLong())
+      .isNotNull()
+      .isGreaterThan(12L) // A DNS message has a 12-byte header followed by its questions.
+    assertThat(httpsRequest1.chunkSizes).isNull()
 
     assertThat(cacheEvents()).containsExactly(CacheMiss::class)
 

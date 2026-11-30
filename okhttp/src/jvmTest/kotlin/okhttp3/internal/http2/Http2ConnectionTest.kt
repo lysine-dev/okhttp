@@ -54,6 +54,8 @@ import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 
 @Timeout(5)
 @Tag("Slow")
@@ -190,11 +192,109 @@ class Http2ConnectionTest {
     assertArrayEquals("fghi".toByteArray(), data2.data)
   }
 
+  @Test fun peerSetsSmallInitialWindowSize() {
+    peer.setClient(true)
+
+    val windowSize = 4096
+    val payload = ByteArray(5221) { it.toByte() }
+    peer.sendFrame().settings(Settings().set(Settings.INITIAL_WINDOW_SIZE, windowSize))
+    peer.acceptFrame() // ACK
+    peer.acceptFrame() // PING
+    peer.sendFrame().ping(true, Http2Connection.AWAIT_PING, 0)
+    peer.acceptFrame() // HEADERS STREAM 3
+    peer.acceptFrame() // DATA STREAM 3 (4096 bytes)
+    peer.sendFrame().windowUpdate(3, windowSize.toLong())
+    peer.acceptFrame() // DATA STREAM 3 (remaining 1125 bytes)
+    peer.play()
+
+    val connection = connect(peer)
+    connection.writePingAndAwaitPong()
+    val stream = connection.newStream(headerEntries("a", "android"), true)
+    stream.writeTimeout().timeout(2, TimeUnit.SECONDS)
+
+    stream.sink.buffer().use { sink ->
+      sink.write(payload)
+    }
+
+    peer.takeFrame() // PING
+    assertThat(peer.takeFrame().type).isEqualTo(Http2.TYPE_HEADERS)
+    val data1 = peer.takeFrame()
+    assertThat(data1.type).isEqualTo(Http2.TYPE_DATA)
+    assertThat(data1.streamId).isEqualTo(3)
+    assertThat(data1.inFinished).isFalse()
+    assertThat(data1.data!!.size).isEqualTo(windowSize)
+    val data2 = peer.takeFrame()
+    assertThat(data2.type).isEqualTo(Http2.TYPE_DATA)
+    assertThat(data2.streamId).isEqualTo(3)
+    assertThat(data2.inFinished).isTrue()
+    assertThat(data2.data!!.size).isEqualTo(payload.size - windowSize)
+    assertArrayEquals(payload, data1.data!! + data2.data!!)
+  }
+
+  @Test fun connectionWriteWindowExhausted() {
+    peer.setClient(true)
+
+    val initialConnectionWindow = Settings.DEFAULT_INITIAL_WINDOW_SIZE
+    val firstBodySize = initialConnectionWindow - 4096
+    val secondBody = ByteArray(5000) { it.toByte() }
+
+    peer.sendFrame().settings(Settings())
+    peer.acceptFrame() // ACK
+    peer.acceptFrame() // PING
+    peer.sendFrame().ping(true, Http2Connection.AWAIT_PING, 0)
+    peer.acceptFrame() // HEADERS STREAM 3
+    var remainingFirst = firstBodySize
+    while (remainingFirst > 0) {
+      peer.acceptFrame() // DATA STREAM 3
+      remainingFirst -= minOf(Http2.INITIAL_MAX_FRAME_SIZE, remainingFirst)
+    }
+    peer.acceptFrame() // HEADERS STREAM 5
+    peer.acceptFrame() // DATA STREAM 5 (4096 bytes)
+    peer.sendFrame().windowUpdate(0, 4096L)
+    peer.acceptFrame() // DATA STREAM 5 (904 bytes)
+    peer.play()
+
+    val connection = connect(peer)
+    connection.writePingAndAwaitPong()
+    val stream1 = connection.newStream(headerEntries("a", "first"), true)
+    stream1.sink.write(Buffer().write(ByteArray(firstBodySize)), firstBodySize.toLong())
+    stream1.sink.flush()
+
+    val stream2 = connection.newStream(headerEntries("a", "second"), true)
+    stream2.writeTimeout().timeout(2, TimeUnit.SECONDS)
+    stream2.sink.buffer().use { sink ->
+      sink.write(secondBody)
+    }
+
+    peer.takeFrame() // PING
+    assertThat(peer.takeFrame().type).isEqualTo(Http2.TYPE_HEADERS)
+    var receivedFirst = 0
+    while (receivedFirst < firstBodySize) {
+      val f = peer.takeFrame()
+      assertThat(f.type).isEqualTo(Http2.TYPE_DATA)
+      assertThat(f.streamId).isEqualTo(3)
+      receivedFirst += f.data!!.size
+    }
+    assertThat(peer.takeFrame().type).isEqualTo(Http2.TYPE_HEADERS)
+    val data1 = peer.takeFrame()
+    assertThat(data1.type).isEqualTo(Http2.TYPE_DATA)
+    assertThat(data1.streamId).isEqualTo(5)
+    assertThat(data1.inFinished).isFalse()
+    assertThat(data1.data!!.size).isEqualTo(4096)
+    val data2 = peer.takeFrame()
+    assertThat(data2.type).isEqualTo(Http2.TYPE_DATA)
+    assertThat(data2.streamId).isEqualTo(5)
+    assertThat(data2.inFinished).isTrue()
+    assertThat(data2.data!!.size).isEqualTo(secondBody.size - 4096)
+    assertArrayEquals(secondBody, data1.data!! + data2.data!!)
+  }
+
   /**
    * Confirm that we account for discarded data frames. It's possible that data frames are in-flight
    * just prior to us canceling a stream.
    */
-  @Test fun discardedDataFramesAreCounted() {
+  @Test
+  fun discardedDataFramesAreCounted() {
     // Write the mocking script.
     peer.sendFrame().settings(Settings())
     peer.acceptFrame() // ACK
@@ -204,6 +304,8 @@ class Http2ConnectionTest {
     peer.acceptFrame() // RST_STREAM
     peer.sendFrame().data(true, 3, data(1024), 1024)
     peer.acceptFrame() // RST_STREAM
+    peer.sendFrame().ping(false, 2, 3)
+    peer.acceptFrame() // PING ACK
     peer.play()
     val connection = connect(peer)
     val stream1 = connection.newStream(headerEntries("b", "bark"), false)
@@ -217,6 +319,14 @@ class Http2ConnectionTest {
     assertThat(frame2.type).isEqualTo(Http2.TYPE_RST_STREAM)
     val frame3 = peer.takeFrame()
     assertThat(frame3.type).isEqualTo(Http2.TYPE_RST_STREAM)
+
+    // Wait until the reader has finished processing the discarded DATA frame.
+    val ping = peer.takeFrame()
+    assertThat(ping.type).isEqualTo(Http2.TYPE_PING)
+    assertThat(ping.ack).isTrue()
+    assertThat(ping.payload1).isEqualTo(2)
+    assertThat(ping.payload2).isEqualTo(3)
+
     assertThat(connection.readBytes.acknowledged).isEqualTo(0L)
     assertThat(connection.readBytes.total).isEqualTo(2048L)
   }
@@ -316,6 +426,155 @@ class Http2ConnectionTest {
       // stream
       assertThat(windowUpdateStreamIds).contains(3)
     }
+  }
+
+  @ParameterizedTest
+  @ValueSource(ints = [0, 39, 255])
+  fun paddedDataSendsConnectionWindowUpdate(padding: Int) {
+    val payloadLength = 10 + 1 + padding
+    peer.sendFrame().settings(Settings())
+    peer.acceptFrame() // ACK
+    peer.acceptFrame() // HEADERS
+    peer.sendFrame().headers(false, 3, headerEntries("a", "android"))
+    peer.sendPaddedData(true, 3, data(10), 10, padding)
+    peer.acceptFrame() // Connection WINDOW_UPDATE, before the application reads the body.
+    peer.sendFrame().ping(false, 2, 3)
+    peer.acceptFrame() // PING ACK
+    peer.play()
+
+    val connection = connect(peer)
+    connection.okHttpSettings[Settings.INITIAL_WINDOW_SIZE] = payloadLength * 2
+    val stream = connection.newStream(headerEntries("b", "banana"), false)
+    assertThat(peer.takeFrame().type).isEqualTo(Http2.TYPE_HEADERS)
+    val windowUpdate = peer.takeFrame()
+    assertThat(windowUpdate.type).isEqualTo(Http2.TYPE_WINDOW_UPDATE)
+    assertThat(windowUpdate.streamId).isEqualTo(0)
+    assertThat(windowUpdate.windowSizeIncrement).isEqualTo(payloadLength.toLong())
+    val ping = peer.takeFrame()
+    assertThat(ping.type).isEqualTo(Http2.TYPE_PING)
+    assertThat(ping.ack).isTrue()
+    assertThat(connection.readBytes.total).isEqualTo(payloadLength.toLong())
+    assertThat(connection.readBytes.acknowledged).isEqualTo(payloadLength.toLong())
+    val buffer = Buffer()
+    buffer.writeAll(stream.source)
+    assertThat(buffer).isEqualTo(data(10))
+  }
+
+  @Test fun paddedDataSendsStreamWindowUpdate() {
+    peer.sendFrame().settings(Settings())
+    peer.acceptFrame() // ACK
+    peer.acceptFrame() // HEADERS
+    peer.sendFrame().headers(false, 3, headerEntries("a", "android"))
+    repeat(3) {
+      peer.sendPaddedData(false, 3, data(10), 10, 39)
+      peer.acceptFrame() // Connection WINDOW_UPDATE
+      peer.acceptFrame() // Stream WINDOW_UPDATE
+    }
+    peer.sendFrame().data(true, 3, data(0), 0)
+    peer.play()
+
+    val connection = connect(peer)
+    connection.okHttpSettings[Settings.INITIAL_WINDOW_SIZE] = 100
+    val stream = connection.newStream(headerEntries("b", "banana"), false)
+    val buffer = Buffer()
+    buffer.writeAll(stream.source)
+    assertThat(buffer).isEqualTo(data(30))
+    assertThat(peer.takeFrame().type).isEqualTo(Http2.TYPE_HEADERS)
+    repeat(3) {
+      val updates = listOf(peer.takeFrame(), peer.takeFrame())
+      assertThat(updates.map { it.streamId }.toSet()).isEqualTo(setOf(0, 3))
+      for (update in updates) {
+        assertThat(update.type).isEqualTo(Http2.TYPE_WINDOW_UPDATE)
+        assertThat(update.windowSizeIncrement).isEqualTo(50L)
+      }
+    }
+    assertThat(connection.readBytes.total).isEqualTo(150L)
+    assertThat(connection.readBytes.acknowledged).isEqualTo(150L)
+    assertThat(stream.readBytes.total).isEqualTo(150L)
+    assertThat(stream.readBytes.acknowledged).isEqualTo(150L)
+  }
+
+  @Test fun paddingOnlyDataSendsWindowUpdateWithoutReadingBody() {
+    peer.sendFrame().settings(Settings())
+    peer.acceptFrame() // ACK
+    peer.acceptFrame() // HEADERS
+    peer.sendFrame().headers(false, 3, headerEntries("a", "android"))
+    peer.sendPaddedData(false, 3, data(0), 0, 49)
+    peer.acceptFrame() // Connection WINDOW_UPDATE
+    peer.acceptFrame() // Stream WINDOW_UPDATE
+    peer.sendFrame().data(true, 3, data(0), 0)
+    peer.play()
+
+    val connection = connect(peer)
+    connection.okHttpSettings[Settings.INITIAL_WINDOW_SIZE] = 100
+    val stream = connection.newStream(headerEntries("b", "banana"), false)
+    assertThat(peer.takeFrame().type).isEqualTo(Http2.TYPE_HEADERS)
+    val updates = listOf(peer.takeFrame(), peer.takeFrame())
+    assertThat(updates.map { it.streamId }.toSet()).isEqualTo(setOf(0, 3))
+    for (update in updates) {
+      assertThat(update.type).isEqualTo(Http2.TYPE_WINDOW_UPDATE)
+      assertThat(update.windowSizeIncrement).isEqualTo(50L)
+    }
+    assertThat(stream.source.read(Buffer(), 1)).isEqualTo(-1L)
+    assertThat(connection.readBytes.total).isEqualTo(50L)
+    assertThat(stream.readBytes.total).isEqualTo(50L)
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = [false, true])
+  fun paddedDataOnUnknownStreamSendsConnectionWindowUpdate(removed: Boolean) {
+    peer.sendFrame().settings(Settings())
+    peer.acceptFrame() // ACK
+    if (removed) {
+      peer.acceptFrame() // HEADERS
+      peer.sendFrame().rstStream(3, ErrorCode.CANCEL)
+    }
+    peer.acceptFrame() // PING
+    peer.sendPaddedData(true, 3, data(10), 10, 39)
+    peer.acceptFrame() // RST_STREAM
+    peer.acceptFrame() // Connection WINDOW_UPDATE
+    peer.sendFrame().ping(true, Http2Connection.AWAIT_PING, 0)
+    peer.play()
+
+    val connection = connect(peer)
+    connection.okHttpSettings[Settings.INITIAL_WINDOW_SIZE] = 100
+    if (removed) {
+      connection.newStream(headerEntries("b", "banana"), false)
+      assertThat(peer.takeFrame().type).isEqualTo(Http2.TYPE_HEADERS)
+    }
+    connection.writePingAndAwaitPong()
+    assertThat(peer.takeFrame().type).isEqualTo(Http2.TYPE_PING)
+    val reset = peer.takeFrame()
+    assertThat(reset.type).isEqualTo(Http2.TYPE_RST_STREAM)
+    assertThat(reset.streamId).isEqualTo(3)
+    val windowUpdate = peer.takeFrame()
+    assertThat(windowUpdate.type).isEqualTo(Http2.TYPE_WINDOW_UPDATE)
+    assertThat(windowUpdate.streamId).isEqualTo(0)
+    assertThat(windowUpdate.windowSizeIncrement).isEqualTo(50L)
+    assertThat(connection.readBytes.total).isEqualTo(50L)
+  }
+
+  @Test fun paddingOnPushedStreamSendsConnectionWindowUpdate() {
+    peer.sendFrame().settings(Settings())
+    peer.acceptFrame() // ACK
+    peer.acceptFrame() // HEADERS
+    peer.sendFrame().headers(false, 3, headerEntries("a", "android"))
+    peer.sendFrame().pushPromise(3, 2, headerEntries("a", "android"))
+    peer.sendPaddedData(true, 2, data(0), 0, 49)
+    peer.acceptFrame() // Connection WINDOW_UPDATE
+    peer.sendFrame().data(true, 3, data(0), 0)
+    peer.play()
+
+    val connection = connect(peer)
+    connection.okHttpSettings[Settings.INITIAL_WINDOW_SIZE] = 100
+    val stream = connection.newStream(headerEntries("b", "banana"), false)
+    assertThat(peer.takeFrame().type).isEqualTo(Http2.TYPE_HEADERS)
+    val windowUpdate = peer.takeFrame()
+    assertThat(windowUpdate.type).isEqualTo(Http2.TYPE_WINDOW_UPDATE)
+    assertThat(windowUpdate.streamId).isEqualTo(0)
+    assertThat(windowUpdate.windowSizeIncrement).isEqualTo(50L)
+    assertThat(stream.source.read(Buffer(), 1)).isEqualTo(-1L)
+    assertThat(connection.readBytes.total).isEqualTo(50L)
   }
 
   @Test fun serverSendsEmptyDataClientDoesntSendWindowUpdateHttp2() {
