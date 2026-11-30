@@ -26,6 +26,7 @@ import java.net.InetAddress
 import java.net.ProtocolException
 import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.Locale
 import java.util.TimeZone
 import kotlin.test.assertFailsWith
 import okhttp3.tls.internal.der.CertificateAdapters.generalNameDnsName
@@ -761,6 +762,17 @@ internal class DerTest {
       .isEqualTo("500101000000Z")
     assertThat(Adapters.formatUtcTime(date("2049-12-31T23:59:59.000+0000").time))
       .isEqualTo("491231235959Z")
+  }
+
+  @Test fun `format times independently of the default locale`() {
+    val previousLocale = Locale.getDefault(Locale.Category.FORMAT)
+    try {
+      Locale.setDefault(Locale.Category.FORMAT, Locale("th", "TH", "TH"))
+      assertThat(Adapters.formatUtcTime(0L)).isEqualTo("700101000000Z")
+      assertThat(Adapters.formatGeneralizedTime(0L)).isEqualTo("19700101000000Z")
+    } finally {
+      Locale.setDefault(Locale.Category.FORMAT, previousLocale)
+    }
   }
 
   @Test fun `parse generalized time`() {
