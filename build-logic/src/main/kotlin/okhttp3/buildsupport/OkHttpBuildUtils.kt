@@ -25,3 +25,14 @@ val Project.testJavaVersion: Int
 
 val Project.androidBuild: Boolean
   get() = findProperty("androidBuild")?.toString()?.toBoolean() ?: false
+
+val Project.robolectricEnabled: Boolean
+  get() =
+    providers
+      .gradleProperty("robolectric")
+      .map { it.toBoolean() }
+      .getOrElse(
+        platform == "jdk9" &&
+          testJavaVersion == 21 &&
+          !(providers.systemProperty("os.name").orNull ?: "").startsWith("Windows", ignoreCase = true),
+      )
