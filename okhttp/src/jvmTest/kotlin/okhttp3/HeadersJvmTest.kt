@@ -42,6 +42,13 @@ class HeadersJvmTest {
         .build()
         .byteCount(),
     ).isEqualTo(20L)
+    assertThat(
+      Headers
+        .Builder()
+        .add("User-Agent", "Peer (Naïve)")
+        .build()
+        .byteCount(),
+    ).isEqualTo(27L)
   }
 
   @Test fun addDate() {
