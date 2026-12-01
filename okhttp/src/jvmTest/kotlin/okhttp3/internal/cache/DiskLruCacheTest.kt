@@ -302,6 +302,25 @@ class DiskLruCacheTest(
   }
 
   @Test
+  fun failedDeleteDuringDetachDoesNotLetCommitPublish() {
+    Assumptions.assumeFalse(windows) // Windows defers deletion until the editor is closed.
+
+    val editor = cache.edit("k1")!!
+    editor.setString(0, "A")
+    editor.setString(1, "B")
+
+    filesystem.setFaultyDelete(getDirtyFile("k1", 0), true)
+    assertFailsWith<IOException> {
+      editor.detach()
+    }
+    filesystem.setFaultyDelete(getDirtyFile("k1", 0), false)
+
+    // The editor is already detached. A later commit must not resurrect the dirty entry.
+    editor.commit()
+    assertThat(cache["k1"]).isNull()
+  }
+
+  @Test
   fun cannotOperateOnEditAfterPublish() {
     val editor = cache.edit("k1")!!
     editor.setString(0, "A")
