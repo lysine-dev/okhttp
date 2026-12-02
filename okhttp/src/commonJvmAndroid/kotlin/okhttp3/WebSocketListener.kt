@@ -44,6 +44,9 @@ abstract class WebSocketListener {
 
   /**
    * Invoked when the remote peer has indicated that no more incoming messages will be transmitted.
+   *
+   * The remote peer excepts [WebSocket.close] to be called to complete the graceful shutdown.
+   * [onClosed] won't be invoked until this is done.
    */
   open fun onClosing(
     webSocket: WebSocket,
