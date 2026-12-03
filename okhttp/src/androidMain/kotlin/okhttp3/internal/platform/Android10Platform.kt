@@ -49,6 +49,7 @@ import okio.ByteString.Companion.toByteString
 class Android10Platform :
   Platform(),
   ContextAwarePlatform {
+  @Volatile
   override var applicationContext: Context? = null
 
   private val socketAdapters =
