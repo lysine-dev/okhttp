@@ -19,6 +19,12 @@ import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isNotNull
 import assertk.assertions.isTrue
+import javax.net.ssl.SSLHandshakeException
+import javax.net.ssl.SSLSocket
+import kotlin.test.assertFailsWith
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.junit5.StartStop
 import okhttp3.TestUtil.assumeNetwork
 import okhttp3.internal.platform.ConscryptPlatform
 import okhttp3.internal.platform.Platform
@@ -39,6 +45,11 @@ class ConscryptTest {
   val clientTestRule = OkHttpClientTestRule()
 
   private val client = clientTestRule.newClient()
+
+  private val handshakeCertificates = platform.localhostHandshakeCertificates()
+
+  @StartStop
+  private val server = MockWebServer()
 
   @BeforeEach fun setUp() {
     platform.assumeConscrypt()
@@ -95,5 +106,62 @@ class ConscryptTest {
     assertFalse(ConscryptPlatform.atLeastVersion(version.major(), version.minor(), version.patch() + 1))
     assertFalse(ConscryptPlatform.atLeastVersion(version.major(), version.minor() + 1))
     assertFalse(ConscryptPlatform.atLeastVersion(version.major() + 1))
+  }
+
+  @Test
+  fun namedGroupsPostQuantum() {
+    val groupName = negotiatedGroup(NamedGroup.X25519MLKEM768)
+    assertThat(groupName).isEqualTo("X25519MLKEM768")
+  }
+
+  /** Conscrypt prefers PQC by default, so negotiating x25519 proves the client groups applied. */
+  @Test
+  fun namedGroupsClassical() {
+    val groupName = negotiatedGroup(NamedGroup.X25519)
+    assertThat(groupName).isEqualTo("X25519")
+  }
+
+  /** Conscrypt accepts the JDK name `secp384r1`, but reports the negotiated group as `P-384`. */
+  @Test
+  fun namedGroupsJdkNameForNistCurve() {
+    val groupName = negotiatedGroup(NamedGroup.SECP384R1)
+    assertThat(groupName).isEqualTo("P-384")
+  }
+
+  @Test
+  fun namedGroupsMismatchFailsHandshake() {
+    server.namedGroups = listOf(NamedGroup.X25519MLKEM768)
+
+    assertFailsWith<SSLHandshakeException> {
+      negotiatedGroup(NamedGroup.X25519)
+    }
+  }
+
+  /** Makes an HTTPS call offering [namedGroups] and returns the key exchange group negotiated. */
+  private fun negotiatedGroup(vararg namedGroups: NamedGroup): String? {
+    server.useHttps(handshakeCertificates.sslSocketFactory())
+    server.enqueue(MockResponse(body = "abc"))
+
+    var groupName: String? = null
+    val client =
+      client
+        .newBuilder()
+        .sslSocketFactory(handshakeCertificates.sslSocketFactory(), handshakeCertificates.trustManager)
+        .connectionSpecs(
+          listOf(
+            ConnectionSpec
+              .Builder(ConnectionSpec.MODERN_TLS)
+              .namedGroups(*namedGroups)
+              .build(),
+          ),
+        ).addNetworkInterceptor { chain ->
+          groupName = Conscrypt.getGroupName(chain.connection()!!.socket() as SSLSocket)
+          chain.proceed(chain.request())
+        }.build()
+
+    client.newCall(Request(server.url("/"))).execute().use {
+      assertThat(it.body.string()).isEqualTo("abc")
+    }
+    return groupName
   }
 }

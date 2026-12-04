@@ -24,7 +24,7 @@ import okhttp3.internal.effectiveCipherSuites
 import okhttp3.internal.hasIntersection
 import okhttp3.internal.indexOf
 import okhttp3.internal.intersect
-import okhttp3.internal.platform.applyNamedGroups
+import okhttp3.internal.platform.Platform
 
 /**
  * Specifies configuration for the socket connection that HTTP traffic travels through. For `https:`
@@ -123,10 +123,8 @@ class ConnectionSpec internal constructor(
     }
 
     if (specToApply.namedGroupsAsString != null) {
-      // SSLParameters.setNamedGroups(String[]) was added in Java 20. The base implementation is a
-      // no-op; on Java 20+ the META-INF/versions/20 multi-release variant applies the groups. Groups
-      // the provider doesn't recognize are dropped during the handshake, so this is best-effort.
-      applyNamedGroups(sslSocket, specToApply.namedGroupsAsString)
+      // Best-effort attempt to set named groups if the Platform supports it.
+      Platform.get().configureNamedGroups(sslSocket, specToApply.namedGroupsAsString)
     }
   }
 
@@ -327,9 +325,9 @@ class ConnectionSpec internal constructor(
      *     .build()
      * ```
      *
-     * Named groups are applied via [javax.net.ssl.SSLParameters.setNamedGroups], available on
-     * Java 20+ and recent Conscrypt releases; on platforms without that API the configuration is
-     * silently ignored.
+     * Named groups are applied via [javax.net.ssl.SSLParameters.setNamedGroups] on Java 20+ and
+     * Android 17+ (API 37), and on Conscrypt 2.6+ sockets. On older platforms the configuration
+     * is silently ignored.
      */
     fun namedGroups(vararg namedGroups: NamedGroup): Builder =
       apply {

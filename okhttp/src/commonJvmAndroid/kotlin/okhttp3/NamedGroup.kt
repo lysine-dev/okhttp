@@ -32,8 +32,10 @@ package okhttp3
  *  * **JDK:** the [javax.net.ssl.SSLParameters.setNamedGroups] API is available on Java 20+. The
  *    hybrid groups below ([X25519MLKEM768], [SECP256R1MLKEM768], [SECP384R1MLKEM1024]) are
  *    implemented natively starting with JDK 27 (JEP 527), or earlier via Conscrypt / Bouncy Castle.
- *  * **Android:** Conscrypt gained the `setNamedGroups` API and the hybrid groups in recent
- *    releases; older devices silently ignore unsupported groups.
+ *  * **Conscrypt:** named groups are applied on Conscrypt 2.6+ sockets, on the JVM and when an
+ *    Android app bundles `org.conscrypt:conscrypt-android`.
+ *  * **Android:** the platform TLS stack supports [javax.net.ssl.SSLParameters.setNamedGroups] on
+ *    Android 17+ (API 37); older releases ignore named groups unless the app bundles Conscrypt.
  *
  * The constants' [javaName] values match the standard algorithm names accepted by the JDK system
  * property `jdk.tls.namedGroups` and by [javax.net.ssl.SSLParameters.setNamedGroups]. As with
