@@ -22,8 +22,9 @@ import javax.net.ssl.SSLSocket
 /**
  * Applies the TLS 1.3 named groups (`supported_groups`) to [sslSocket].
  *
- * This is the base implementation, used on Android and on Java runtimes older than 20: it is a
- * no-op, because [javax.net.ssl.SSLParameters.setNamedGroups] was only added in Java 20.
+ * This is the base implementation, used on Java runtimes older than 20: it is a no-op, because
+ * [javax.net.ssl.SSLParameters.setNamedGroups] was only added in Java 20. (Android and Conscrypt
+ * apply named groups through their [Platform.configureNamedGroups] overrides instead.)
  *
  * On Java 20+ this class is replaced at runtime by the multi-release variant packaged under
  * `META-INF/versions/20/`, which calls `SSLParameters.setNamedGroups` directly. Keeping both

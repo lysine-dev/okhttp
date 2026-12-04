@@ -502,7 +502,7 @@ class ConnectionSpecTest {
     // The actual SSLParameters.setNamedGroups call lives in the Java 20 multi-release variant, which
     // only loads when running from the okhttp jar (not these exploded test classes). Here we just
     // verify applying a spec with named groups goes through the base no-op cleanly. End-to-end
-    // negotiation is covered by the container tests.
+    // negotiation is covered by ConscryptTest.
     platform.assumeNotConscrypt()
     platform.assumeNotBouncyCastle()
 
