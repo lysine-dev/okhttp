@@ -184,7 +184,7 @@ internal class DerWriter(
   private fun writeVariableLengthLong(v: Long) {
     val sink = sink()
     val bitCount = 64 - java.lang.Long.numberOfLeadingZeros(v)
-    val byteCount = (bitCount + 6) / 7
+    val byteCount = maxOf(1, (bitCount + 6) / 7)
     for (shift in (byteCount - 1) * 7 downTo 0 step 7) {
       val lastBit = if (shift == 0) 0 else 0b1000_0000
       sink.writeByte(((v shr shift) and 0b0111_1111).toInt() or lastBit)

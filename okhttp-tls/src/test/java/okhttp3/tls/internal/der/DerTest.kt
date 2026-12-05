@@ -434,6 +434,35 @@ internal class DerTest {
     assertThat(buffer.readByteString()).isEqualTo("0603883703".decodeHex())
   }
 
+  @Test fun `encode and decode object identifier with zero subidentifiers`() {
+    for (oid in listOf("0.0", "1.2.0.3", "2.5.29.37.0")) {
+      val bytes = Adapters.OBJECT_IDENTIFIER.toDer(oid)
+      assertThat(Adapters.OBJECT_IDENTIFIER.fromDer(bytes)).isEqualTo(oid)
+    }
+    assertThat(Adapters.OBJECT_IDENTIFIER.toDer("0.0")).isEqualTo("060100".decodeHex())
+    assertThat(Adapters.OBJECT_IDENTIFIER.toDer("1.2.0.3")).isEqualTo("06032a0003".decodeHex())
+  }
+
+  @Test fun `encode and decode relative object identifier with zero`() {
+    val buffer = Buffer()
+    val derWriter = DerWriter(buffer)
+    derWriter.write(
+      name = "test",
+      tagClass = DerHeader.TAG_CLASS_UNIVERSAL,
+      tag = 13L,
+    ) {
+      derWriter.writeRelativeObjectIdentifier("0.1.0")
+    }
+
+    val encoded = buffer.readByteString()
+    assertThat(encoded).isEqualTo("0d03000100".decodeHex())
+
+    val derReader = DerReader(Buffer().write(encoded))
+    derReader.read("test") {
+      assertThat(derReader.readRelativeObjectIdentifier()).isEqualTo("0.1.0")
+    }
+  }
+
   @Test fun `decode relative object identifier`() {
     val buffer =
       Buffer()
