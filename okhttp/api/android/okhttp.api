@@ -1000,6 +1000,7 @@ public final class okhttp3/NamedGroup$Companion {
 public final class okhttp3/OkHttp {
 	public static final field INSTANCE Lokhttp3/OkHttp;
 	public static final field VERSION Ljava/lang/String;
+	public static final fun applicationContext ()Landroid/content/Context;
 	public final fun initialize (Landroid/content/Context;)V
 }
 
