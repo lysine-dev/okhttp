@@ -141,14 +141,21 @@ open class Platform {
   }
 
   /**
-   * Configure the TLS 1.3 named groups (`supported_groups`) to offer on [sslSocket], in preference
-   * order. This is best-effort: platforms without a way to set named groups ignore it.
+   * Configure the TLS 1.3 named groups (`supported_groups`) to offer on [sslSocket], when supported.
    */
+  @IgnoreJRERequirement
+  @Suppress("NewApi")
   open fun configureNamedGroups(
     sslSocket: SSLSocket,
     namedGroups: Array<String>,
   ) {
-    applyNamedGroups(sslSocket, namedGroups)
+    // Only proceed on JDK 20+
+    val majorVersion = majorVersion ?: return
+    if (majorVersion < 20) return
+
+    val sslParameters = sslSocket.sslParameters
+    sslParameters.namedGroups = namedGroups
+    sslSocket.sslParameters = sslParameters
   }
 
   /** Returns a plan to recover when a handshake that failed due to Encrypted Client Hello. */
@@ -239,6 +246,11 @@ open class Platform {
   override fun toString(): String = javaClass.simpleName
 
   companion object {
+    /**
+     * The Java feature release (9, 17, 21, ...), or null on Java 8 ("1.8") and Android
+     */
+    val majorVersion: Int? = System.getProperty("java.specification.version")?.toIntOrNull()
+
     @Volatile private var platform = findPlatform()
 
     const val INFO = 4

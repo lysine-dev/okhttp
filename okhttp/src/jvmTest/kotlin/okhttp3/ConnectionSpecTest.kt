@@ -498,11 +498,7 @@ class ConnectionSpecTest {
   }
 
   @Test
-  fun applyNamedGroupsDoesNotThrow() {
-    // The actual SSLParameters.setNamedGroups call lives in the Java 20 multi-release variant, which
-    // only loads when running from the okhttp jar (not these exploded test classes). Here we just
-    // verify applying a spec with named groups goes through the base no-op cleanly. End-to-end
-    // negotiation is covered by ConscryptTest.
+  fun applyNamedGroups() {
     platform.assumeNotConscrypt()
     platform.assumeNotBouncyCastle()
 
@@ -513,6 +509,11 @@ class ConnectionSpecTest {
         .build()
     val socket = SSLSocketFactory.getDefault().createSocket() as SSLSocket
     applyConnectionSpec(spec, socket, isFallback = false)
+
+    if (majorVersion >= 20) {
+      assertThat(socket.sslParameters.namedGroups.toList())
+        .containsExactly("X25519MLKEM768", "x25519", "secp256r1")
+    }
   }
 
   @Test
