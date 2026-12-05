@@ -38,11 +38,4 @@ interface SocketAdapter {
   )
 
   fun getSelectedProtocol(sslSocket: SSLSocket): String?
-
-  /** Configure the TLS 1.3 named groups, if this socket supports it. No-op by default. */
-  fun configureNamedGroups(
-    sslSocket: SSLSocket,
-    namedGroups: Array<String>,
-  ) {
-  }
 }

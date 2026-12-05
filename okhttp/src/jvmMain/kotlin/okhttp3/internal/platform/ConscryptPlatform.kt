@@ -93,18 +93,6 @@ class ConscryptPlatform private constructor() : Platform() {
     }
   }
 
-  override fun configureNamedGroups(
-    sslSocket: SSLSocket,
-    namedGroups: Array<String>,
-  ) {
-    // Conscrypt.setNamedGroups was added in Conscrypt 2.6.0.
-    if (Conscrypt.isConscrypt(sslSocket) && atLeastVersion(2, 6, 0)) {
-      Conscrypt.setNamedGroups(sslSocket, namedGroups)
-    } else {
-      super.configureNamedGroups(sslSocket, namedGroups)
-    }
-  }
-
   override fun getSelectedProtocol(sslSocket: SSLSocket): String? =
     if (Conscrypt.isConscrypt(sslSocket)) {
       Conscrypt.getApplicationProtocol(sslSocket)

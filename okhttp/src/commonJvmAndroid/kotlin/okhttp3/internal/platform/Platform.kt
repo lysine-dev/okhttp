@@ -140,17 +140,6 @@ open class Platform {
   ) {
   }
 
-  /**
-   * Configure the TLS 1.3 named groups (`supported_groups`) to offer on [sslSocket], in preference
-   * order. This is best-effort: platforms without a way to set named groups ignore it.
-   */
-  open fun configureNamedGroups(
-    sslSocket: SSLSocket,
-    namedGroups: Array<String>,
-  ) {
-    applyNamedGroups(sslSocket, namedGroups)
-  }
-
   /** Returns a plan to recover when a handshake that failed due to Encrypted Client Hello. */
   open fun echRetryPlan(exception: SSLException): EchRetryPlan? = null
 
