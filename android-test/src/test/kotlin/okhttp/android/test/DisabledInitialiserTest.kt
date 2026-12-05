@@ -18,12 +18,15 @@ package okhttp.android.test
 
 import assertk.all
 import assertk.assertFailure
+import assertk.assertThat
 import assertk.assertions.cause
 import assertk.assertions.hasClass
 import assertk.assertions.hasMessage
 import assertk.assertions.isNotNull
+import assertk.assertions.isNull
 import java.io.IOException
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttp
 import okhttp3.internal.platform.Platform
 import okhttp3.internal.platform.PlatformRegistry
 import org.junit.AfterClass
@@ -47,6 +50,8 @@ class DisabledInitialiserTest {
 
   @Test
   fun testWithoutContext() {
+    assertThat(OkHttp.applicationContext).isNull()
+
     val httpUrl = "https://www.google.co.uk".toHttpUrl()
     assertFailure { httpUrl.topPrivateDomain() }.all {
       hasMessage("Unable to load PublicSuffixDatabase.list resource.")

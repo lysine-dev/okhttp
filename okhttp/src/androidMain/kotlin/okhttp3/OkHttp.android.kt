@@ -24,6 +24,18 @@ actual object OkHttp {
   actual val VERSION: String = CONST_VERSION
 
   /**
+   * The Android application [Context] used by OkHttp, or null if OkHttp has not been initialized.
+   *
+   * On Android, this is normally initialized automatically via AndroidX Startup, or manually via
+   * [initialize]. It may be null if the AndroidX Startup initializer is disabled and [initialize]
+   * has not been called.
+   */
+  @JvmStatic
+  @get:JvmName("applicationContext")
+  val applicationContext: Context?
+    get() = PlatformRegistry.applicationContext
+
+  /**
    * Configure the ApplicationContext. Not needed unless the AndroidX Startup [Initializer] is disabled, or running
    * a robolectric test.
    *

@@ -16,9 +16,13 @@
  */
 package okhttp.android.test
 
+import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import assertk.assertThat
+import assertk.assertions.isSameInstanceAs
 import okhttp3.OkHttp
 import org.junit.Before
+import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -33,5 +37,10 @@ class RobolectricOkHttpClientTest : BaseOkHttpClientUnitTest() {
     // This is awkward because Robolectric won't run our initializers and we don't want test deps
     // https://github.com/robolectric/robolectric/issues/8461
     OkHttp.initialize(ApplicationProvider.getApplicationContext())
+  }
+
+  @Test
+  fun testApplicationContext() {
+    assertThat(OkHttp.applicationContext).isSameInstanceAs(ApplicationProvider.getApplicationContext<Context>())
   }
 }
