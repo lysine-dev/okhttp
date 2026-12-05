@@ -134,7 +134,7 @@ class SessionReuseTest {
     //
     // Report https://bugs.java.com/bugdatabase/view_bug.do?bug_id=JDK-8264944
     // Sessions improvement https://bugs.java.com/bugdatabase/view_bug.do?bug_id=JDK-8245576
-    if (!platform.isJdk9() && !platform.isOpenJsse() && !platform.isJdk8Alpn()) {
+    if (!platform.isJdk9() && !platform.isOpenJsse()) {
       reuseSession = true
     }
 

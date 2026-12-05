@@ -4517,9 +4517,6 @@ class URLConnectionTest {
     }
   }
 
-  /**
-   * Tests that use this will fail unless boot classpath is set. Ex. `-Xbootclasspath/p:/tmp/alpn-boot-8.0.0.v20140317`
-   */
   private fun enableProtocol(protocol: Protocol) {
     client =
       client
