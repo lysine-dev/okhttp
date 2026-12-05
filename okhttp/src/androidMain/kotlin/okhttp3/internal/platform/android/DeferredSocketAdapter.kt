@@ -47,13 +47,6 @@ class DeferredSocketAdapter(
 
   override fun getSelectedProtocol(sslSocket: SSLSocket): String? = getDelegate(sslSocket)?.getSelectedProtocol(sslSocket)
 
-  override fun configureNamedGroups(
-    sslSocket: SSLSocket,
-    namedGroups: Array<String>,
-  ) {
-    getDelegate(sslSocket)?.configureNamedGroups(sslSocket, namedGroups)
-  }
-
   @Synchronized private fun getDelegate(sslSocket: SSLSocket): SocketAdapter? {
     if (this.delegate == null && socketAdapterFactory.matchesSocket(sslSocket)) {
       this.delegate = socketAdapterFactory.create(sslSocket)
