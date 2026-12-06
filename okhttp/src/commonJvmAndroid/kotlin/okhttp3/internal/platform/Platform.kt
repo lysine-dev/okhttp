@@ -62,9 +62,9 @@ import org.codehaus.mojo.animal_sniffer.IgnoreJRERequirement
  *
  * Supported on Android 5.0+.
  *
- * Supported on OpenJDK 8 via the JettyALPN-boot library or Conscrypt.
+ * Supported on OpenJDK 8 via Conscrypt.
  *
- * Supported on OpenJDK 9+ via SSLParameters and SSLSocket features.
+ * Supported on OpenJDK 8u252+ and OpenJDK 9+ via SSLParameters and SSLSocket features.
  *
  * ### Trust Manager Extraction
  *

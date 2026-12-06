@@ -1,6 +1,5 @@
 @file:Suppress("UnstableApiUsage")
 
-import okhttp3.buildsupport.alpnBootVersion
 import okhttp3.buildsupport.platform
 import okhttp3.buildsupport.robolectricEnabled
 import okhttp3.buildsupport.testJavaVersion
@@ -200,21 +199,6 @@ kotlin {
           implementation(libs.robolectric)
         }
       }
-    }
-  }
-}
-
-if (platform == "jdk8alpn") {
-  // Add alpn-boot on Java 8 so we can use HTTP/2 without a stable API.
-  val alpnBootVersion = alpnBootVersion
-  if (alpnBootVersion != null) {
-    val alpnBootJar =
-      configurations
-        .detachedConfiguration(
-          dependencies.create("org.mortbay.jetty.alpn:alpn-boot:$alpnBootVersion"),
-        ).singleFile
-    tasks.withType<Test>().configureEach {
-      jvmArgs("-Xbootclasspath/p:$alpnBootJar")
     }
   }
 }
