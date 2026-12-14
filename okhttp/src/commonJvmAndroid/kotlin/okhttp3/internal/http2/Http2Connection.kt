@@ -309,6 +309,9 @@ class Http2Connection internal constructor(
 
     var byteCount = byteCount
     while (byteCount > 0L) {
+      val mustWait = withLock { writeBytesTotal >= writeBytesMaximum && streams.containsKey(streamId) }
+      if (mustWait) writer.flush()
+
       var toWrite: Int
       withLock {
         try {

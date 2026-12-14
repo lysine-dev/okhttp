@@ -48,6 +48,7 @@ import okhttp3.Headers.Companion.headersOf
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.ResponseBody.Companion.toResponseBody
 import okhttp3.internal.addHeaderLenient
 import okhttp3.internal.cacheGet
 import okhttp3.internal.platform.Platform
@@ -4179,6 +4180,34 @@ CLEAN $urlKey ${entryMetadata.length} ${entryBody.length}
     events.clear()
     c.size()
     assertThat(events).isEmpty()
+  }
+
+  @Test
+  fun publicCacheInterceptorWithShortCircuitingInterceptor() {
+    var calls = 0
+    client =
+      client
+        .newBuilder()
+        .addInterceptor(cacheInterceptor())
+        .addInterceptor { chain ->
+          calls++
+          Response
+            .Builder()
+            .request(chain.request())
+            .protocol(Protocol.HTTP_1_1)
+            .code(200)
+            .message("OK")
+            .header("Cache-Control", "max-age=60")
+            .body("response $calls".toResponseBody())
+            .sentRequestAtMillis(System.currentTimeMillis())
+            .receivedResponseAtMillis(System.currentTimeMillis())
+            .build()
+        }.build()
+
+    val url = server.url("/")
+    assertThat(get(url).body.string()).isEqualTo("response 1")
+    assertThat(get(url).body.string()).isEqualTo("response 1")
+    assertThat(calls).isEqualTo(1)
   }
 
   private fun assertFullyCached(response: MockResponse) {
