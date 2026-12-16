@@ -913,7 +913,7 @@ class DiskLruCache(
     fun newSource(index: Int): Source? {
       synchronized(this@DiskLruCache) {
         check(!done)
-        if (!entry.readable || entry.currentEditor != this || entry.zombie) {
+        if (!entry.readable || entry.currentEditor != this || entry.zombie || detached) {
           return null
         }
         return try {
@@ -932,7 +932,7 @@ class DiskLruCache(
     fun newSink(index: Int): Sink {
       synchronized(this@DiskLruCache) {
         check(!done)
-        if (entry.currentEditor != this) {
+        if (entry.currentEditor != this || detached) {
           return blackholeSink()
         }
         if (!entry.readable) {
@@ -961,15 +961,8 @@ class DiskLruCache(
     fun commit() {
       synchronized(this@DiskLruCache) {
         check(!done)
-        if (detached) {
-          if (entry.currentEditor == this) {
-            completeEdit(this, false)
-          }
-          done = true
-          return
-        }
         if (entry.currentEditor == this) {
-          completeEdit(this, true)
+          completeEdit(this, !detached)
         }
         done = true
       }
