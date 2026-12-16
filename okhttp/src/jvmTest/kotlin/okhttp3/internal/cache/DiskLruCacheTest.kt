@@ -314,10 +314,35 @@ class DiskLruCacheTest(
       editor.detach()
     }
     filesystem.setFaultyDelete(getDirtyFile("k1", 0), false)
+    filesystem.delete(getDirtyFile("k1", 0))
+
+    // A detached editor also refuses new writes instead of creating another dirty file.
+    editor.newSink(0).buffer().use { it.writeUtf8("new") }
+    assertThat(filesystem.exists(getDirtyFile("k1", 0))).isFalse()
 
     // The editor is already detached. A later commit must not resurrect the dirty entry.
     editor.commit()
     assertThat(cache["k1"]).isNull()
+  }
+
+  @Test
+  fun detachedEditorRefusesNewSource() {
+    Assumptions.assumeFalse(windows) // Windows defers deletion until the editor is closed.
+
+    val initial = cache.edit("k1")!!
+    initial.setString(0, "A")
+    initial.setString(1, "B")
+    initial.commit()
+
+    val editor = cache.edit("k1")!!
+    editor.newSink(0).buffer().use { it.writeUtf8("dirty") }
+    filesystem.setFaultyDelete(getDirtyFile("k1", 0), true)
+    assertFailsWith<IOException> {
+      editor.detach()
+    }
+    filesystem.setFaultyDelete(getDirtyFile("k1", 0), false)
+
+    assertThat(editor.newSource(0)).isNull()
   }
 
   @Test
