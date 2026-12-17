@@ -129,6 +129,7 @@ internal fun decodeIpv6(
     if (groupLength == 0 || groupLength > 4) return null // Group is the wrong size.
 
     // We've successfully read a group. Assign its value to our byte array.
+    if (b == address.size) return null // Too many groups.
     address[b++] = (value.ushr(8) and 0xff).toByte()
     address[b++] = (value and 0xff).toByte()
   }

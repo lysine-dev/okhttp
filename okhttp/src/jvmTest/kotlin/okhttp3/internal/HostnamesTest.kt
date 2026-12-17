@@ -17,6 +17,7 @@ package okhttp3.internal
 
 import assertk.assertThat
 import assertk.assertions.isEqualTo
+import assertk.assertions.isNull
 import kotlin.test.Test
 
 class HostnamesTest {
@@ -112,6 +113,15 @@ class HostnamesTest {
         byteArrayOf(255.toByte(), 255.toByte(), 255.toByte(), 255.toByte()),
       ),
     ).isEqualTo("255.255.255.255")
+  }
+
+  @Test
+  fun decodeIpv6RejectsGroupAfterCompressionFillsAddress() {
+    assertThat(decodeIpv6("1:2:3:4:5:6:7::8")).isNull()
+    assertThat(decodeIpv6("8:1:d:c:1:b:c::5")).isNull()
+    assertThat(decodeIpv6("1:2:3:4:5:6:7::")).isEqualTo(
+      byteArrayOf(0, 1, 0, 2, 0, 3, 0, 4, 0, 5, 0, 6, 0, 7, 0, 0),
+    )
   }
 
   private fun decodeIpv6(input: String): ByteArray? = decodeIpv6(input, 0, input.length)
