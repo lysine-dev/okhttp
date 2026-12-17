@@ -96,7 +96,7 @@ class LetsEncryptClientTest {
     val request =
       Request
         .Builder()
-        .url("https://valid-isrgrootx1.letsencrypt.org/robots.txt")
+        .url("https://valid.x1.test-certs.letsencrypt.org/robots.txt")
         .build()
     client.newCall(request).execute().use { response ->
       assertThat(response.code).isEqualTo(404)
