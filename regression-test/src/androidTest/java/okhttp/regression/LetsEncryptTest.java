@@ -51,7 +51,7 @@ public class LetsEncryptTest {
 
     boolean androidMorEarlier = Build.VERSION.SDK_INT <= 23;
     try {
-      sendRequest(client, "https://valid-isrgrootx1.letsencrypt.org/robots.txt");
+      sendRequest(client, "https://valid.x1.test-certs.letsencrypt.org/robots.txt");
       if (androidMorEarlier) {
         fail();
       }
@@ -114,7 +114,7 @@ public class LetsEncryptTest {
 
     OkHttpClient client = builder.build();
 
-    sendRequest(client, "https://valid-isrgrootx1.letsencrypt.org/robots.txt");
+    sendRequest(client, "https://valid.x1.test-certs.letsencrypt.org/robots.txt");
 
     try {
       sendRequest(client, "https://google.com/robots.txt");
