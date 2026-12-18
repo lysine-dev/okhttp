@@ -213,13 +213,12 @@ class TaskRunner(
       when {
         // We have a task ready to go. Get ready.
         readyTask != null -> {
-          beforeRun(readyTask)
-
-          // Also start another thread if there's more work or scheduling to do.
-          if (multipleReadyTasks || !coordinatorWaiting && readyQueues.isNotEmpty()) {
+          // Keep this task queued until we successfully start any additional thread we need.
+          if (multipleReadyTasks || !coordinatorWaiting && readyQueues.size > 1) {
             startAnotherThread()
           }
 
+          beforeRun(readyTask)
           return readyTask
         }
 
