@@ -53,6 +53,16 @@ class ConscryptSocketAdapter : SocketAdapter {
     }
   }
 
+  override fun configureNamedGroups(
+    sslSocket: SSLSocket,
+    namedGroups: Array<String>,
+  ) {
+    // Conscrypt.setNamedGroups was added in Conscrypt 2.6.0.
+    if (matchesSocket(sslSocket) && atLeastVersion(2, 6, 0)) {
+      Conscrypt.setNamedGroups(sslSocket, namedGroups)
+    }
+  }
+
   companion object {
     val factory =
       object : DeferredSocketAdapter.Factory {
