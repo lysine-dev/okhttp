@@ -1,6 +1,6 @@
 [versions]
 agp = "9.5.3"
-amazon-corretto = "2.5.0"
+amazon-corretto = "2.6.0"
 android-junit5 = "2.0.2"
 androidx-activity = "1.11.0"
 androidx-annotation = "1.11.0"
