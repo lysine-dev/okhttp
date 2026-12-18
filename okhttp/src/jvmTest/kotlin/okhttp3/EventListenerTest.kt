@@ -2311,6 +2311,45 @@ class EventListenerTest(
       )
   }
 
+  @Test
+  fun cacheHitCallEndWaitsForResponseBody() {
+    enableCache()
+    server.enqueue(
+      MockResponse
+        .Builder()
+        .body("abc")
+        .addHeader("cache-control: public, max-age=300")
+        .build(),
+    )
+    var call =
+      client.newCallWithListener(
+        Request
+          .Builder()
+          .url(server.url("/"))
+          .build(),
+      )
+    var response = call.execute()
+    assertThat(response.code).isEqualTo(200)
+    assertThat(response.body.string()).isEqualTo("abc")
+    response.close()
+    eventRecorder.clearAllEvents()
+    call = call.cloneWithListener()
+    response = call.execute()
+
+    // The cached response body has not been consumed yet, so the call must not be over.
+    assertThat(eventRecorder.recordedEventTypes()).doesNotContain(CallEnd::class)
+
+    assertThat(response.body.string()).isEqualTo("abc")
+    response.close()
+    assertThat(eventRecorder.recordedEventTypes())
+      .containsExactly(
+        CallStart::class,
+        CacheHit::class,
+        FollowUpDecision::class,
+        CallEnd::class,
+      )
+  }
+
   /** Make sure we didn't mess up our special case for [EventListener.NONE]. */
   @Test
   fun eventListenerPlusNoneAggregation() {

@@ -32,9 +32,11 @@ import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.EventListener
 import okhttp3.Interceptor
+import okhttp3.MediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
+import okhttp3.ResponseBody
 import okhttp3.internal.OkHttpInternalApi
 import okhttp3.internal.assertLockNotHeld
 import okhttp3.internal.cache.CacheInterceptor
@@ -51,7 +53,12 @@ import okhttp3.internal.http.RetryAndFollowUpInterceptor
 import okhttp3.internal.platform.Platform
 import okhttp3.internal.threadName
 import okio.AsyncTimeout
+import okio.Buffer
+import okio.BufferedSource
+import okio.ForwardingSource
+import okio.Source
 import okio.Timeout
+import okio.buffer
 
 /**
  * Bridge between OkHttp's application and network layers. This class exposes high-level application
@@ -244,6 +251,101 @@ class RealCall(
       if (!calledNoMoreExchanges) {
         noMoreExchanges(null)
       }
+    }
+  }
+
+  /**
+   * Returns [response] with its body wrapped so the call is not completed until the response body
+   * has been consumed or closed.
+   *
+   * This is necessary for responses whose body no [Exchange] tracks, such as cache hits. Without
+   * an exchange nothing tracks the response body, so [noMoreExchanges] in
+   * [getResponseWithInterceptorChain]'s finally block would complete the call and fire `callEnd`
+   * before the caller has consumed the body.
+   *
+   * The response is rebuilt, so callers must only pass responses they created themselves and must
+   * not call this for bodies an exchange tracks.
+   */
+  internal fun deferCallEndUntilBodyDone(response: Response): Response {
+    withLock { responseBodyOpen = true }
+    val body = response.body
+    return response.newBuilder().body(
+      object : ResponseBody() {
+        private var deferredSource: BufferedSource? = null
+
+        override fun contentType(): MediaType? = body.contentType()
+
+        override fun contentLength(): Long = body.contentLength()
+
+        override fun source(): BufferedSource {
+          val existing = deferredSource
+          if (existing != null) return existing
+          return DeferredCallEndSource(body.source()).buffer().also { deferredSource = it }
+        }
+      },
+    ).build()
+  }
+
+  /**
+   * Completes the call when the tracked response body of an Exchange-less call is done. Mirrors the
+   * `responseDone` branch of [messageDone] for calls without an exchange, where [noMoreExchanges]
+   * has already cleared [expectMoreExchanges] from [getResponseWithInterceptorChain]'s finally
+   * block.
+   */
+  private fun deferredBodyDone(e: IOException?) {
+    var completeCall = false
+    withLock {
+      if (responseBodyOpen) {
+        responseBodyOpen = false
+        completeCall =
+          !requestBodyOpen && !socketSinkOpen && !socketSourceOpen && !expectMoreExchanges
+      }
+    }
+    if (completeCall) {
+      callDone(e)
+    }
+  }
+
+  /** A source that completes the call when the response body is exhausted or closed. */
+  private inner class DeferredCallEndSource(
+    delegate: Source,
+  ) : ForwardingSource(delegate) {
+    private var completed = false
+
+    @Throws(IOException::class)
+    override fun read(
+      sink: Buffer,
+      byteCount: Long,
+    ): Long {
+      try {
+        val read = delegate.read(sink, byteCount)
+        if (read == -1L) complete(null)
+        return read
+      } catch (e: IOException) {
+        throw complete(e)!!
+      }
+    }
+
+    @Throws(IOException::class)
+    override fun close() {
+      if (completed) {
+        super.close()
+        return
+      }
+      try {
+        super.close()
+      } catch (e: IOException) {
+        throw complete(e)!!
+      }
+      complete(null)
+    }
+
+    /** If [e] is non-null, this will return a non-null value. */
+    private fun complete(e: IOException?): IOException? {
+      if (completed) return e
+      completed = true
+      deferredBodyDone(e)
+      return e
     }
   }
 

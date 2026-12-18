@@ -62,27 +62,31 @@ class CacheInterceptor : Interceptor {
 
     // If we're forbidden from using the network and the cache is insufficient, fail.
     if (networkRequest == null && cacheResponse == null) {
-      return Response
-        .Builder()
-        .request(chain.request())
-        .protocol(Protocol.HTTP_1_1)
-        .code(HTTP_GATEWAY_TIMEOUT)
-        .message("Unsatisfiable Request (only-if-cached)")
-        .sentRequestAtMillis(-1L)
-        .receivedResponseAtMillis(System.currentTimeMillis())
-        .build()
-        .also {
+      return (call as RealCall)
+        .deferCallEndUntilBodyDone(
+          Response
+            .Builder()
+            .request(chain.request())
+            .protocol(Protocol.HTTP_1_1)
+            .code(HTTP_GATEWAY_TIMEOUT)
+            .message("Unsatisfiable Request (only-if-cached)")
+            .sentRequestAtMillis(-1L)
+            .receivedResponseAtMillis(System.currentTimeMillis())
+            .build(),
+        ).also {
           chain.eventListener.satisfactionFailure(call, it)
         }
     }
 
     // If we don't need the network, we're done.
     if (networkRequest == null) {
-      return cacheResponse!!
-        .newBuilder()
-        .cacheResponse(cacheResponse.stripBody())
-        .build()
-        .also {
+      return (call as RealCall)
+        .deferCallEndUntilBodyDone(
+          cacheResponse!!
+            .newBuilder()
+            .cacheResponse(cacheResponse.stripBody())
+            .build(),
+        ).also {
           chain.eventListener.cacheHit(call, it)
         }
     }
@@ -122,7 +126,7 @@ class CacheInterceptor : Interceptor {
         // Content-Encoding header (as performed by initContentStream()).
         cache!!.trackConditionalCacheHit()
         cache.update(cacheResponse, response)
-        return response.also {
+        return (call as RealCall).deferCallEndUntilBodyDone(response).also {
           chain.eventListener.cacheHit(call, it)
         }
       } else {
