@@ -75,10 +75,22 @@ class TaskRunner(
         val oldName = currentThread.name
         try {
           while (true) {
-            currentThread.name = task.name
             val delayNanos =
-              logger.logElapsed(task, task.queue!!) {
-                task.runOnce()
+              try {
+                currentThread.name = task.name
+                logger.logElapsed(task, task.queue!!) {
+                  task.runOnce()
+                }
+              } catch (thrown: Throwable) {
+                // A task failed. Update execution state and re-throw the exception.
+                withLock {
+                  afterRun(task, -1L, false)
+                }
+                if (thrown is InterruptedException) {
+                  currentThread.interrupt()
+                  return
+                }
+                throw thrown
               }
 
             // A task ran successfully. Update the execution state and take the next task.
@@ -86,16 +98,6 @@ class TaskRunner(
               afterRun(task, delayNanos, true)
               awaitTaskToRun()
             } ?: return
-          }
-        } catch (thrown: Throwable) {
-          // A task failed. Update execution state and re-throw the exception.
-          withLock {
-            afterRun(task, -1L, false)
-          }
-          if (thrown is InterruptedException) {
-            Thread.currentThread().interrupt()
-          } else {
-            throw thrown
           }
         } finally {
           currentThread.name = oldName
