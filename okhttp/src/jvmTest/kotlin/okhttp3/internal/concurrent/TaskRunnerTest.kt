@@ -696,6 +696,43 @@ class TaskRunnerTest {
     assertThat(taskFaker.executeCallCount).isEqualTo(1)
   }
 
+  @Test fun failureStartingAnotherThreadAfterTaskCompletes() {
+    val failure = RejectedExecutionException()
+    var worker: Runnable? = null
+    lateinit var nextQueue: TaskQueue
+    val backend =
+      object : TaskRunner.Backend by taskRunner.backend {
+        override fun execute(
+          taskRunner: TaskRunner,
+          runnable: Runnable,
+        ) {
+          if (worker != null) throw failure
+          worker = runnable
+        }
+
+        override fun coordinatorWait(
+          taskRunner: TaskRunner,
+          nanos: Long,
+        ) {
+          // New work arrives while the worker waits for the first task to repeat.
+          nextQueue.execute("next") { log += "next" }
+        }
+
+        override fun coordinatorNotify(taskRunner: TaskRunner) = Unit
+      }
+    val runner = TaskRunner(backend)
+    nextQueue = runner.newQueue()
+    runner.newQueue().schedule("first") {
+      log += "first"
+      100.µs
+    }
+
+    val thrown = assertFailsWith<RejectedExecutionException> { worker!!.run() }
+    assertThat(thrown).isSameInstanceAs(failure)
+    assertThat(log).containsExactly("first")
+    assertThat(nextQueue.scheduledTasks.map { it.name }).containsExactly("next")
+  }
+
   @Test fun noMoreThanOneWorkerThreadWaitingToStartAtATime() {
     // Enqueueing the red task starts a thread because the head of the queue changed.
     redQueue.execute("red task") {
