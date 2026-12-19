@@ -610,6 +610,22 @@ class Http2Stream internal constructor(
      */
     @Throws(IOException::class)
     private fun emitFrame(outFinishedOnLastFrame: Boolean) {
+      val mustWait =
+        withLock {
+          writeBytesTotal >= writeBytesMaximum &&
+            !finished &&
+            !closed &&
+            errorCode == null
+        }
+      if (mustWait) {
+        writeTimeout.enter()
+        try {
+          connection.flush()
+        } finally {
+          writeTimeout.exitAndThrowIfTimedOut()
+        }
+      }
+
       val toWrite: Long
       val outFinished: Boolean
       withLock {

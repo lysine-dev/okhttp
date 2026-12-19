@@ -33,7 +33,7 @@ import okio.ByteString
  *
  *  * **Closing:** one of the peers on the web socket has initiated a graceful shutdown. The web
  *    socket will continue to transmit already-enqueued messages but will refuse to enqueue new
- *    ones.
+ *    ones. If the remote peer initiated the shutdown, call [close] to complete it.
  *
  *  * **Closed:** the web socket has transmitted all of its messages and has received all messages
  *    from the peer.

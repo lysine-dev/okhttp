@@ -87,7 +87,7 @@ class ConnectPlan internal constructor(
   // These properties are initialized by connect() and never reassigned.
 
   /** The low-level TCP socket. */
-  private var rawSocket: JavaNetSocket? = null
+  @Volatile private var rawSocket: JavaNetSocket? = null
 
   /**
    * The application layer socket. Either an [SSLSocket] layered over [rawSocket], or [rawSocket]
