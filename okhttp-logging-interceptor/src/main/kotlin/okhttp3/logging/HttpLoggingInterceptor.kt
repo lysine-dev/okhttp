@@ -334,17 +334,23 @@ class HttpLoggingInterceptor
       if (queryParamsNameToRedact.isEmpty() || url.querySize == 0) {
         return url.toString()
       }
+      // Work on the encoded query so that the parameters that aren't redacted are logged exactly as
+      // they were sent. Decoding and re-encoding them would change values like 'a%2Bb' or '50%25'.
+      val encodedQuery = url.encodedQuery ?: return url.toString()
+      val redactedQuery =
+        encodedQuery
+          .split('&')
+          .mapIndexed { i, encodedParameter ->
+            if (url.queryParameterName(i) in queryParamsNameToRedact) {
+              "${encodedParameter.substringBefore('=')}=██"
+            } else {
+              encodedParameter
+            }
+          }.joinToString("&")
       return url
         .newBuilder()
-        .query(null)
-        .apply {
-          for (i in 0 until url.querySize) {
-            val parameterName = url.queryParameterName(i)
-            val newValue = if (parameterName in queryParamsNameToRedact) "██" else url.queryParameterValue(i)
-
-            addEncodedQueryParameter(parameterName, newValue)
-          }
-        }.toString()
+        .encodedQuery(redactedQuery)
+        .toString()
     }
 
     private fun logHeader(
