@@ -118,6 +118,10 @@ public final class okhttp3/CacheControl$Companion {
 	public final fun parse (Lokhttp3/Headers;)Lokhttp3/CacheControl;
 }
 
+public final class okhttp3/CacheInterceptorKt {
+	public static final fun cacheInterceptor ()Lokhttp3/Interceptor;
+}
+
 public abstract interface class okhttp3/Call : java/lang/Cloneable {
 	public abstract fun addEventListener (Lokhttp3/EventListener;)V
 	public abstract fun cancel ()V

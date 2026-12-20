@@ -77,6 +77,7 @@ import okhttp3.EventRecorder
 import okhttp3.Gzip
 import okhttp3.Headers
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttp
 import okhttp3.OkHttpClient
 import okhttp3.OkHttpClientTestRule
 import okhttp3.Protocol
@@ -105,6 +106,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assertions.fail
 import org.junit.jupiter.api.Assumptions.assumeTrue
@@ -162,6 +164,11 @@ class OkHttpTest {
     } else {
       assertTrue(Platform.get() is AndroidPlatform)
     }
+  }
+
+  @Test
+  fun testApplicationContext() {
+    assertSame(ApplicationProvider.getApplicationContext<Context>(), OkHttp.applicationContext)
   }
 
   @Test
