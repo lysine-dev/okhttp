@@ -157,8 +157,6 @@ class EchOnFakeNetworkTest {
 
   @BeforeEach
   fun setUp() {
-    platformRule.assumeNotJdk8Alpn()
-
     server =
       MockWebServer()
         .apply {

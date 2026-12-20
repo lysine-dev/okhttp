@@ -26,9 +26,6 @@ val Project.testJavaVersion: Int
 val Project.androidBuild: Boolean
   get() = findProperty("androidBuild")?.toString()?.toBoolean() ?: false
 
-val Project.alpnBootVersion: String?
-  get() = findProperty("alpn.boot.version")?.toString()
-
 val Project.robolectricEnabled: Boolean
   get() =
     providers
