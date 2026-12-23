@@ -15,7 +15,6 @@
  */
 package okhttp3.internal.connection
 
-import app.cash.burst.Burst
 import assertk.assertThat
 import assertk.assertions.containsExactly
 import assertk.assertions.hasSize
@@ -52,10 +51,13 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.extension.RegisterExtension
+import org.junit.jupiter.params.ParameterizedClass
+import org.junit.jupiter.params.provider.EnumSource
 
-@Burst
+@ParameterizedClass
+@EnumSource(EntryPoint::class)
 class RouteSelectorTest(
-  private val entryPoint: EntryPoint = EntryPoint.Lookup,
+  private val entryPoint: EntryPoint,
 ) {
   @RegisterExtension
   val platform = PlatformRule()
