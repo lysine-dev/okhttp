@@ -113,7 +113,6 @@ kotlin {
         implementation(libs.junit)
         implementation(libs.junit.jupiter.api)
         implementation(libs.junit.jupiter.params)
-        implementation(libs.test.balloon.core)
       }
     }
 

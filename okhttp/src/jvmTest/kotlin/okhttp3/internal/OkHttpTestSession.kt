@@ -19,4 +19,4 @@ import de.infix.testBalloon.framework.core.TestCompartment
 import de.infix.testBalloon.framework.core.TestSession
 
 @Suppress("unused") // Used by TestBalloon
-class OkHttpTestSession : TestSession(defaultCompartment = { TestCompartment.RealTime })
+internal class OkHttpTestSession : TestSession(defaultCompartment = { TestCompartment.RealTime })
