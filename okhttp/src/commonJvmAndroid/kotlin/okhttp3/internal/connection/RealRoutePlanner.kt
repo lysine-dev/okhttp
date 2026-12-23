@@ -107,7 +107,7 @@ class RealRoutePlanner internal constructor(
             call.releaseConnectionNoEvents()
           }
 
-          candidate.noNewExchanges || !sameHostAndPort(candidate.route().address.url) -> {
+          candidate.noNewExchanges || !sameHostPortScheme(candidate.route().address.url) -> {
             call.releaseConnectionNoEvents()
           }
 
@@ -346,7 +346,7 @@ class RealRoutePlanner internal constructor(
       }
     }
 
-  override fun sameHostAndPort(url: HttpUrl): Boolean {
+  override fun sameHostPortScheme(url: HttpUrl): Boolean {
     val routeUrl = address.url
     return url.port == routeUrl.port &&
       url.host == routeUrl.host &&

@@ -73,7 +73,7 @@ interface RoutePlanner {
    * used to detect if followups need to do a full connection-finding process including DNS
    * resolution, and certificate pin checks.
    */
-  fun sameHostAndPort(url: HttpUrl): Boolean
+  fun sameHostPortScheme(url: HttpUrl): Boolean
 
   /**
    * A plan holds either an immediately-usable connection, or one that must be connected first.
