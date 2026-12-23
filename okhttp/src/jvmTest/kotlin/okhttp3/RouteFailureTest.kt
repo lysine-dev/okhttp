@@ -15,7 +15,6 @@
  */
 package okhttp3
 
-import app.cash.burst.Burst
 import assertk.assertThat
 import assertk.assertions.containsExactly
 import assertk.assertions.isEmpty
@@ -36,8 +35,9 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.RepeatedTest
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 
-@Burst
 class RouteFailureTest {
   private lateinit var socketFactory: SpecificHostSocketFactory
   private lateinit var client: OkHttpClient
@@ -315,8 +315,9 @@ class RouteFailureTest {
     )
   }
 
-  @Test
-  fun proxyMoveTest(cleanClose: Boolean = true) {
+  @ParameterizedTest
+  @ValueSource(booleans = [true, false])
+  fun proxyMoveTest(cleanClose: Boolean) {
     // Define a single Proxy at myproxy:8008 that will artificially move during the test
     val proxySelector = RecordingProxySelector()
     val socketAddress = InetSocketAddress.createUnresolved("myproxy", 8008)
