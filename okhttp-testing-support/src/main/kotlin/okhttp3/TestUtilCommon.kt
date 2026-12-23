@@ -15,6 +15,15 @@
  */
 package okhttp3
 
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.aroundEachTest
+import de.infix.testBalloon.framework.core.disable
+import de.infix.testBalloon.framework.core.testScope
+import kotlin.time.Duration
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.withTimeout
 import okio.Buffer
 import okio.Path
 import okio.Path.Companion.toPath
@@ -29,3 +38,23 @@ fun String(vararg codePoints: Int): String {
   }
   return buffer.readUtf8()
 }
+
+fun TestConfig.disableIf(predicate: () -> Boolean): TestConfig =
+  when {
+    predicate() -> disable()
+    else -> this
+  }
+
+fun TestConfig.withTestTimeout(timeout: Duration): TestConfig =
+  testScope(isEnabled = false)
+    .aroundEachTest { action ->
+      try {
+        withTimeout(timeout) {
+          runInterruptible {
+            runBlocking { action() }
+          }
+        }
+      } catch (e: TimeoutCancellationException) {
+        throw AssertionError("$e", e)
+      }
+    }

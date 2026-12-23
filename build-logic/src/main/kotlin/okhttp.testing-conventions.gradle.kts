@@ -1,7 +1,6 @@
-import org.gradle.api.tasks.testing.logging.TestExceptionFormat
-import org.gradle.api.artifacts.VersionCatalogsExtension
 import okhttp3.buildsupport.platform
 import okhttp3.buildsupport.testJavaVersion
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 
 plugins {
   id("okhttp.base-conventions")
@@ -63,5 +62,11 @@ plugins.withId("org.jetbrains.kotlin.jvm") {
   tasks.register("jvmTest") {
     description = "Get 'gradlew jvmTest' to run the tests of JVM-only modules"
     dependsOn(test)
+  }
+}
+
+pluginManager.withPlugin("de.infix.testBalloon") {
+  tasks.withType<Test>().configureEach {
+    maxParallelForks = 1
   }
 }

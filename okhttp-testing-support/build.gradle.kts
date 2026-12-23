@@ -18,6 +18,7 @@ dependencies {
   implementation(libs.bouncycastle.bcpkix)
   implementation(libs.bouncycastle.bcutil)
   implementation(libs.bouncycastle.bctls)
+  implementation(libs.test.balloon.core)
   api(libs.conscrypt.openjdk)
   api(libs.openjsse)
 

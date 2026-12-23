@@ -16,7 +16,7 @@ plugins {
   id("okhttp.quality-conventions")
   id("okhttp.testing-conventions")
   id("okhttp.robolectric-conventions")
-  id("app.cash.burst")
+  id("de.infix.testBalloon")
   alias(libs.plugins.maven.sympathy)
 }
 
@@ -113,6 +113,7 @@ kotlin {
         implementation(libs.junit)
         implementation(libs.junit.jupiter.api)
         implementation(libs.junit.jupiter.params)
+        implementation(libs.test.balloon.core)
       }
     }
 

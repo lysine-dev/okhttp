@@ -29,7 +29,6 @@ import java.util.logging.Level
 import java.util.logging.LogManager
 import java.util.logging.LogRecord
 import java.util.logging.Logger
-import okhttp3.OkHttpClientTestRule.Companion.plus
 import okhttp3.internal.buildConnectionPool
 import okhttp3.internal.concurrent.TaskRunner
 import okhttp3.internal.concurrent.withLock
@@ -264,7 +263,7 @@ class OkHttpClientTestRule :
     beforeEach()
   }
 
-  private fun beforeEach() {
+  internal fun beforeEach() {
     defaultUncaughtExceptionHandler = Thread.getDefaultUncaughtExceptionHandler()
     Thread.setDefaultUncaughtExceptionHandler { _, throwable ->
       initUncaughtException(throwable)
@@ -281,13 +280,18 @@ class OkHttpClientTestRule :
 
   @SuppressLint("NewApi")
   override fun afterEach(context: ExtensionContext) {
-    val failure = context.executionException.orElseGet { null }
+    afterEach(context.executionException.orElseGet { null }, context.isFlaky())
+  }
 
+  internal fun afterEach(
+    failure: Throwable? = null,
+    isFlaky: Boolean = false,
+  ) {
     if (uncaughtException != null) {
       throw failure + AssertionError("uncaught exception thrown during test", uncaughtException)
     }
 
-    if (context.isFlaky()) {
+    if (isFlaky) {
       logEvents()
     }
 

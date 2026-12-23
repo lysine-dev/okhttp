@@ -15,12 +15,12 @@
  */
 package okhttp3
 
-import app.cash.burst.Burst
-import app.cash.burst.burstValues
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isNotEmpty
 import assertk.assertions.isNotNull
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.IOException
 import java.net.InetAddress
 import java.util.concurrent.CompletableFuture
@@ -30,42 +30,61 @@ import javax.net.ssl.SNIMatcher
 import javax.net.ssl.SNIServerName
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.StandardConstants
+import kotlin.time.Duration.Companion.seconds
 import mockwebserver3.MockResponse
-import mockwebserver3.MockWebServer
-import mockwebserver3.junit5.StartStop
 import okhttp3.Protocol.HTTP_1_1
 import okhttp3.Protocol.HTTP_2
 import okhttp3.Provider.CONSCRYPT
 import okhttp3.TlsExtensionMode.STANDARD
 import okhttp3.TlsVersion.TLS_1_2
 import okhttp3.TlsVersion.TLS_1_3
+import okhttp3.internal.OkHttpClientTestFixture
 import okhttp3.sockets.DelegatingSSLSocketFactory
 import okhttp3.testing.PlatformRule
 import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
 import org.junit.jupiter.api.Assumptions.assumeFalse
 import org.junit.jupiter.api.Assumptions.assumeTrue
-import org.junit.jupiter.api.BeforeEach
-import org.junit.jupiter.api.Tag
-import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.Timeout
-import org.junit.jupiter.api.extension.RegisterExtension
 
-@Suppress("UsePropertyAccessSyntax")
-@Timeout(6)
-@Tag("slow")
-@Burst
-class SocketChannelTest {
-  @JvmField @RegisterExtension
-  val platform = PlatformRule()
-
-  @JvmField @RegisterExtension
-  val clientTestRule =
-    OkHttpClientTestRule().apply {
-      recordFrames = true
-      // recordSslDebug = true
+val SocketChannelTest by testSuite(
+  testConfig =
+    TestConfig
+      .withTestTimeout(6.seconds)
+      // Test designed for Conscrypt and JSSE
+      .disableIf { PlatformRule().isBouncyCastle() },
+) {
+  val tlsInstances =
+    Provider.entries.flatMap { provider ->
+      listOf(HTTP_1_1, HTTP_2).flatMap { protocol ->
+        listOf(TLS_1_3, TLS_1_2).flatMap { tlsVersion ->
+          listOf(Channel, Standard).flatMap { socketMode ->
+            TlsExtensionMode.entries.map { tlsExtensionMode ->
+              TlsInstance(provider, protocol, tlsVersion, socketMode, tlsExtensionMode)
+            }
+          }
+        }
+      }
     }
 
+  testFixture { SocketChannelFixture() } asContextForEach {
+    listOf(Channel, Standard).forEach { socketMode ->
+      test("testHttp[$socketMode]") {
+        testConnection(socketMode)
+      }
+    }
+
+    tlsInstances.forEach { tlsInstance ->
+      test("testHttps[$tlsInstance]") {
+        testConnection(tlsInstance)
+      }
+    }
+  }
+}
+
+private class SocketChannelFixture :
+  OkHttpClientTestFixture(
+    { recordFrames = true },
+  ) {
   // https://tools.ietf.org/html/rfc6066#page-6 specifies a FQDN is required.
   val hostname = "local.host"
   private val handshakeCertificates =
@@ -84,33 +103,9 @@ class SocketChannelTest {
         .build()
     }
   private var acceptedHostName: String? = null
+  private val server = startServer()
 
-  @StartStop
-  private val server = MockWebServer()
-
-  @BeforeEach
-  fun setUp() {
-    // Test designed for Conscrypt and JSSE
-    platform.assumeNotBouncyCastle()
-  }
-
-  @Test
-  fun testHttp(socketMode: SocketMode = burstValues(Channel, Standard)) {
-    testConnection(socketMode)
-  }
-
-  @Test
-  fun testHttps(
-    provider: Provider = Provider.JSSE,
-    protocol: Protocol = burstValues(HTTP_1_1, HTTP_2),
-    tlsVersion: TlsVersion = burstValues(TLS_1_3, TLS_1_2),
-    socketMode: SocketMode = burstValues(Channel, Standard),
-    tlsExtensionMode: TlsExtensionMode = TlsExtensionMode.STANDARD,
-  ) {
-    testConnection(TlsInstance(provider, protocol, tlsVersion, socketMode, tlsExtensionMode))
-  }
-
-  private fun testConnection(socketMode: SocketMode) {
+  fun testConnection(socketMode: SocketMode) {
     // https://github.com/lysine-dev/okhttp/pull/6554
     assumeFalse(
       socketMode is TlsInstance &&

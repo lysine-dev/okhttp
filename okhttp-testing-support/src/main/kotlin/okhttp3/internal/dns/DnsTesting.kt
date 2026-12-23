@@ -61,7 +61,7 @@ fun Dns.Call.toEventsQueue(): BlockingQueue<DnsEvent> {
 }
 
 /**
- * Use Burst to call either the blocking API or the non-blocking API, both with a signature that
+ * Calls either the blocking API or the non-blocking API, both with a signature that
  * resembles the [InetAddress.getAllByName] API.
  */
 operator fun DnsOverHttps.invoke(
