@@ -7,7 +7,6 @@ plugins {
   id("com.android.library")
   id("okhttp.robolectric-conventions")
   id("de.mannodermaus.android-junit5")
-  id("app.cash.burst")
 }
 
 android {
