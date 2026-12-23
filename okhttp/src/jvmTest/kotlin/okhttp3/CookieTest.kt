@@ -15,8 +15,6 @@
  */
 package okhttp3
 
-import app.cash.burst.Burst
-import app.cash.burst.burstValues
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
@@ -37,8 +35,9 @@ import okhttp3.internal.http.MAX_DATE
 import okhttp3.internal.parseCookie
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 
-@Burst
 class CookieTest {
   val url = "https://example.com/".toHttpUrl()
 
@@ -625,8 +624,9 @@ class CookieTest {
     cookieBuilder.sameSite("a").build()
   }
 
-  @Test
-  fun builderSameSite(sameSite: String = burstValues("Lax", "Strict", "UnrecognizedButValid")) {
+  @ParameterizedTest
+  @ValueSource(strings = ["Lax", "Strict", "UnrecognizedButValid"])
+  fun builderSameSite(sameSite: String) {
     val cookie =
       Cookie
         .Builder()
