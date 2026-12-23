@@ -17,7 +17,6 @@
 
 package okhttp3.internal.dns
 
-import app.cash.burst.Burst
 import assertk.assertThat
 import assertk.assertions.containsExactly
 import assertk.assertions.isEqualTo
@@ -30,8 +29,9 @@ import okhttp3.Dns
 import okhttp3.Protocol
 import okhttp3.internal.OkHttpInternalApi
 import okio.ByteString.Companion.encodeUtf8
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 
-@Burst
 class StateMachineDnsCallTest {
   /** Arbitrary sample values. */
   private val blueIpv6s = listOf(InetAddress.getByName("1:2::3:4"))
@@ -39,8 +39,9 @@ class StateMachineDnsCallTest {
   private val greenIpv6s = listOf(InetAddress.getByName("5:6::7:8"))
   private val greenIpv4s = listOf(InetAddress.getByName("50.60.70.80"))
 
-  @Test
-  fun `happy path`(caching: Boolean = true) {
+  @ParameterizedTest
+  @ValueSource(booleans = [true, false])
+  fun `happy path`(caching: Boolean) {
     testStateMachineDnsCall {
       val call =
         newCall(
@@ -84,8 +85,9 @@ class StateMachineDnsCallTest {
     }
   }
 
-  @Test
-  fun `attrleaf is used for nondefault ports`(caching: Boolean = true) {
+  @ParameterizedTest
+  @ValueSource(booleans = [true, false])
+  fun `attrleaf is used for nondefault ports`(caching: Boolean) {
     testStateMachineDnsCall {
       val call =
         newCall(
@@ -664,8 +666,9 @@ class StateMachineDnsCallTest {
       assertThat(cache.hitCount).isEqualTo(3)
     }
 
-  @Test
-  fun `failure returned last`(caching: Boolean = true) =
+  @ParameterizedTest
+  @ValueSource(booleans = [true, false])
+  fun `failure returned last`(caching: Boolean) =
     testStateMachineDnsCall {
       val call =
         newCall(
@@ -906,8 +909,9 @@ class StateMachineDnsCallTest {
    * Usually this will be a concurrency problem, but we can exercise it just as well by making a
    * re-entrant call on a single thread.
    */
-  @Test
-  fun `calls to onRecords are serialized`(caching: Boolean = true) =
+  @ParameterizedTest
+  @ValueSource(booleans = [true, false])
+  fun `calls to onRecords are serialized`(caching: Boolean) =
     testStateMachineDnsCall {
       val call =
         newCall(
@@ -951,7 +955,8 @@ class StateMachineDnsCallTest {
       }
     }
 
-  @Test
+  @ParameterizedTest
+  @ValueSource(booleans = [true, false])
   fun `cancel before enqueue`(caching: Boolean) =
     testStateMachineDnsCall {
       val call =
@@ -1131,8 +1136,9 @@ class StateMachineDnsCallTest {
       )
     }
 
-  @Test
-  fun `service mode records are sorted by priority`(caching: Boolean = true) =
+  @ParameterizedTest
+  @ValueSource(booleans = [true, false])
+  fun `service mode records are sorted by priority`(caching: Boolean) =
     testStateMachineDnsCall {
       val processedRecords =
         serveAndProcessResourceRecords(
@@ -1172,8 +1178,9 @@ class StateMachineDnsCallTest {
    * We've got 8 lists, each containing 3 elements. If we shuffle each list we should expect all the
    * lists to be the same once in every ~280,000 runs. (So this test is flaky, but acceptably so.)
    */
-  @Test
-  fun `service mode records are shuffled within each priority`(caching: Boolean = true) =
+  @ParameterizedTest
+  @ValueSource(booleans = [true, false])
+  fun `service mode records are shuffled within each priority`(caching: Boolean) =
     testStateMachineDnsCall {
       val attemptCount = 8
       val distinctOrderings = mutableSetOf<List<Dns.Record.ServiceMetadata>>()
