@@ -15,8 +15,6 @@
  */
 package okhttp3.internal.http2
 
-import app.cash.burst.Burst
-import app.cash.burst.burstValues
 import assertk.assertThat
 import assertk.assertions.contains
 import assertk.assertions.containsExactlyInAnyOrder
@@ -100,14 +98,17 @@ import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
 import org.junit.jupiter.api.extension.RegisterExtension
+import org.junit.jupiter.params.ParameterizedClass
+import org.junit.jupiter.params.provider.EnumSource
 
 /** Test how HTTP/2 interacts with HTTP features.  */
 @Timeout(60)
 @Flaky
 @Tag("Slow")
-@Burst
+@ParameterizedClass
+@EnumSource(value = Protocol::class, names = ["H2_PRIOR_KNOWLEDGE", "HTTP_2"])
 class HttpOverHttp2Test(
-  val protocol: Protocol = burstValues(Protocol.H2_PRIOR_KNOWLEDGE, Protocol.HTTP_2),
+  private val protocol: Protocol,
 ) {
   @RegisterExtension
   val platform: PlatformRule = PlatformRule()
