@@ -15,7 +15,6 @@
  */
 package okhttp3.internal.cache
 
-import app.cash.burst.Burst
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
@@ -46,12 +45,15 @@ import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
 import org.junit.jupiter.api.io.TempDir
+import org.junit.jupiter.params.ParameterizedClass
+import org.junit.jupiter.params.provider.EnumSource
 
 @Timeout(60)
 @Tag("Slow")
-@Burst
+@ParameterizedClass
+@EnumSource(DiskLruCacheTest.Subject::class)
 class DiskLruCacheTest(
-  subject: Subject = Subject.System,
+  subject: Subject,
 ) {
   private val baseFilesystem: FileSystem = subject.create()
   private val filesystem = FaultyFileSystem(baseFilesystem)
