@@ -15,7 +15,6 @@
  */
 package okhttp3
 
-import app.cash.burst.Burst
 import assertk.assertThat
 import assertk.assertions.hasMessage
 import assertk.assertions.isEqualTo
@@ -43,12 +42,13 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 
 /**
  * There's no support for Encrypted Client Hello (ECH) in any of our server-side SSL libraries, so
  * we fake it with [FakeNetworkPlatform].
  */
-@Burst
 class EchOnFakeNetworkTest {
   private val platform = FakeNetworkPlatform()
 
@@ -251,8 +251,9 @@ class EchOnFakeNetworkTest {
    * This runs with [fastFallback] enabled and disabled, because that mechanism is what decides
    * whether a retry is attempted.
    */
-  @Test
-  fun `no fallback after ech failure`(fastFallback: Boolean = false) {
+  @ParameterizedTest
+  @ValueSource(booleans = [true, false])
+  fun `no fallback after ech failure`(fastFallback: Boolean) {
     platform.handshaker = handshakerWithUnverifiedPublicName(attemptLimit = 1)
 
     // Configure multiple proxies so there's a route to fall back to. (But we won't use it, because
@@ -309,7 +310,8 @@ class EchOnFakeNetworkTest {
    * This runs with [OkHttpClient.retryOnConnectionFailure] enabled and disabled. (We always want
    * ECH retries, regardless of what this setting is.)
    */
-  @Test
+  @ParameterizedTest
+  @ValueSource(booleans = [true, false])
   fun `server updates ech config for retry`(retryOnConnectionFailure: Boolean) {
     val updatedEchConfigList = "new key to encrypt 'private.ech.example.com'".encodeUtf8()
     platform.handshaker =

@@ -15,8 +15,6 @@
  */
 package okhttp3
 
-import app.cash.burst.Burst
-import app.cash.burst.burstValues
 import assertk.assertThat
 import assertk.assertions.containsExactlyInAnyOrder
 import assertk.assertions.isEmpty
@@ -33,10 +31,10 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeEach
-import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 
-@Burst
 class SessionReuseTest {
   @JvmField @RegisterExtension
   var platform = PlatformRule()
@@ -61,8 +59,9 @@ class SessionReuseTest {
     platform.assumeNotBouncyCastle()
   }
 
-  @Test
-  fun testSessionReuse(tlsVersion: String = burstValues("TLSv1.2", "TLSv1.3")) {
+  @ParameterizedTest
+  @ValueSource(strings = ["TLSv1.2", "TLSv1.3"])
+  fun testSessionReuse(tlsVersion: String) {
     if (tlsVersion == TlsVersion.TLS_1_3.javaName) {
       assumeTrue(PlatformVersion.majorVersion != 8)
     }

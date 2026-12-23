@@ -17,7 +17,6 @@ package okhttp.android.test
 
 import android.annotation.SuppressLint
 import android.os.Build
-import app.cash.burst.Burst
 import assertk.assertThat
 import assertk.assertions.contains
 import assertk.assertions.doesNotContain
@@ -39,6 +38,8 @@ import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedClass
+import org.junit.jupiter.params.provider.EnumSource
 
 /**
  * Confirms Encrypted Client Hello (ECH) end to end.
@@ -49,9 +50,10 @@ import org.junit.jupiter.api.Test
  */
 @SuppressLint("NewApi")
 @Tag("Remote")
-@Burst
+@ParameterizedClass
+@EnumSource(EchRemoteTest.DnsApi::class)
 class EchRemoteTest(
-  private val dnsApi: DnsApi = DnsApi.Doh,
+  private val dnsApi: DnsApi,
 ) {
   private lateinit var client: OkHttpClient
 

@@ -15,7 +15,6 @@
  */
 package okhttp3
 
-import app.cash.burst.Burst
 import assertk.all
 import assertk.assertThat
 import assertk.assertions.contains
@@ -104,13 +103,16 @@ import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
 import org.junit.jupiter.api.extension.RegisterExtension
+import org.junit.jupiter.params.ParameterizedClass
+import org.junit.jupiter.params.provider.EnumSource
 
 @Flaky // STDOUT logging enabled for test
 @Timeout(30)
 @Tag("Slow")
-@Burst
+@ParameterizedClass
+@EnumSource(EventListenerTest.ListenerInstalledOn::class)
 class EventListenerTest(
-  val listenerInstalledOn: ListenerInstalledOn = ListenerInstalledOn.Client,
+  private val listenerInstalledOn: ListenerInstalledOn,
 ) {
   @RegisterExtension
   val platform = PlatformRule()
