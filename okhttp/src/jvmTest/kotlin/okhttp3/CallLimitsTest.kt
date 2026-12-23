@@ -15,8 +15,6 @@
  */
 package okhttp3
 
-import app.cash.burst.Burst
-import app.cash.burst.burstValues
 import java.io.IOException
 import java.util.Random
 import kotlin.test.assertFailsWith
@@ -28,10 +26,13 @@ import okio.ByteString.Companion.toByteString
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
+import org.junit.jupiter.params.ParameterizedClass
+import org.junit.jupiter.params.provider.EnumSource
 
-@Burst
+@ParameterizedClass
+@EnumSource(value = Protocol::class, names = ["H2_PRIOR_KNOWLEDGE", "HTTP_1_1"])
 class CallLimitsTest(
-  private val protocol: Protocol = burstValues(Protocol.H2_PRIOR_KNOWLEDGE, Protocol.HTTP_1_1),
+  private val protocol: Protocol,
 ) {
   @RegisterExtension
   val platform = PlatformRule()
