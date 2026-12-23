@@ -315,7 +315,7 @@ class RealInterceptorChain(
     calls++
 
     if (exchange != null) {
-      check(exchange.finder.routePlanner.sameHostAndPort(request.url)) {
+      check(exchange.finder.routePlanner.sameHostPortScheme(request.url)) {
         "network interceptor ${interceptors[index - 1]} must retain the same host and port"
       }
       check(calls == 1) {
