@@ -15,7 +15,6 @@
  */
 package okhttp3.dnsoverhttps
 
-import app.cash.burst.Burst
 import assertk.assertThat
 import assertk.assertions.containsExactly
 import assertk.assertions.hasMessage
@@ -77,6 +76,8 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
+import org.junit.jupiter.params.ParameterizedClass
+import org.junit.jupiter.params.provider.EnumSource
 
 /**
  * This test takes advantage of the fact that the new DNS API always requests records in this order:
@@ -86,9 +87,10 @@ import org.junit.jupiter.api.extension.RegisterExtension
  *  * [TYPE_A]
  */
 @Tag("Slowish")
-@Burst
+@ParameterizedClass
+@EnumSource(EntryPoint::class)
 class DnsOverHttpsTest(
-  private val entryPoint: EntryPoint = EntryPoint.NewCall,
+  private val entryPoint: EntryPoint,
 ) {
   @RegisterExtension
   val platform = PlatformRule()
