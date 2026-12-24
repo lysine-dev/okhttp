@@ -278,7 +278,13 @@ enum class TlsExtensionMode {
   STANDARD,
 }
 
-private class StandardAndChannelSocketModeArgumentsProvider : SimpleProvider(), CartesianParameterArgumentsProvider<SocketMode> {
+private class StandardAndChannelSocketModeArgumentsProvider :
+  SimpleProvider(),
+  CartesianParameterArgumentsProvider<SocketMode> {
   override fun arguments() = listOf(Channel, Standard)
-  override fun provideArguments(context: ExtensionContext, parameter: Parameter) = arguments().stream()
+
+  override fun provideArguments(
+    context: ExtensionContext,
+    parameter: Parameter,
+  ) = arguments().stream()
 }

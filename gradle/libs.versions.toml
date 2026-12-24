@@ -13,7 +13,6 @@ assertk = "0.28.1"
 binary-compatibility-validator = "0.18.2"
 bnd = "7.5.0"
 brotli-dec = "0.1.2"
-burst = "2.12.2"
 checkstyle = "14.5.0"
 clikt = "5.2.1"
 extra-java-module-info = "1.14.2"
@@ -158,7 +157,6 @@ android-lint = { id = "com.android.lint", version.ref = "agp" }
 animalsniffer = { id = "ru.vyarus.animalsniffer", version.ref = "animalsniffer" }
 binary-compatibility-validator = { id = "org.jetbrains.kotlinx.binary-compatibility-validator", version.ref = "binary-compatibility-validator" }
 bnd = { id = "biz.aQute.bnd", version.ref = "bnd" }
-burst = { id = "app.cash.burst", version.ref = "burst" }
 dokka = { id = "org.jetbrains.dokka", version.ref = "dokka" }
 graalvm = { id = "org.graalvm.buildtools.native", version.ref = "graalvm-plugin" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }

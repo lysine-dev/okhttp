@@ -149,28 +149,26 @@ class InterceptorOverridesTest {
   @EnumSource(
     value = OverrideParam::class,
     names = [
-        "Authenticator",
-        "Cache",
-        "CertificatePinner",
-        "ConnectTimeout",
-        "ConnectionPool",
-        "CookieJar",
-        "Dns",
-        "HostnameVerifier",
-        "Proxy",
-        "ProxyAuthenticator",
-        "ProxySelector",
-        "ReadTimeout",
-        "RetryOnConnectionFailure",
-        "SocketFactory",
-        "SslSocketFactory",
-        "WriteTimeout",
-        "X509TrustManager",
+      "Authenticator",
+      "Cache",
+      "CertificatePinner",
+      "ConnectTimeout",
+      "ConnectionPool",
+      "CookieJar",
+      "Dns",
+      "HostnameVerifier",
+      "Proxy",
+      "ProxyAuthenticator",
+      "ProxySelector",
+      "ReadTimeout",
+      "RetryOnConnectionFailure",
+      "SocketFactory",
+      "SslSocketFactory",
+      "WriteTimeout",
+      "X509TrustManager",
     ],
   )
-  fun testOverrideInNetworkInterceptor(
-    override: OverrideParam,
-  ) {
+  fun testOverrideInNetworkInterceptor(override: OverrideParam) {
     with(override.override) {
       client =
         client

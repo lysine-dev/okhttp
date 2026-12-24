@@ -13,7 +13,6 @@ plugins {
   alias(libs.plugins.shadow) apply false
   alias(libs.plugins.graalvm) apply false
   alias(libs.plugins.ksp) apply false
-  alias(libs.plugins.burst) apply false
   id("okhttp.dokka-multimodule-conventions")
 }
 

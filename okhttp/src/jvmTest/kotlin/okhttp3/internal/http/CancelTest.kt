@@ -317,9 +317,10 @@ class CancelModelParamProvider : ArgumentsProvider {
   override fun provideArguments(
     parameters: ParameterDeclarations?,
     context: ExtensionContext?,
-  ) = CancelTest.CancelMode.entries.flatMap { c ->
-    CancelTest.ConnectionType.entries.map { x ->
-      Arguments.of(c, x)
-    }
-  }.stream()
+  ) = CancelTest.CancelMode.entries
+    .flatMap { c ->
+      CancelTest.ConnectionType.entries.map { x ->
+        Arguments.of(c, x)
+      }
+    }.stream()
 }
