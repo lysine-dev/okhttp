@@ -107,17 +107,19 @@ class MultipartBodyTest {
 
   @Test
   fun boundaryWithNonTokenCharacterIsRejected() {
-    val expected = assertFailsWith<IllegalArgumentException> {
-      MultipartBody.Builder("abc:def")
-    }
+    val expected =
+      assertFailsWith<IllegalArgumentException> {
+        MultipartBody.Builder("abc:def")
+      }
     assertThat(expected.message).isEqualTo("invalid boundary: abc:def")
   }
 
   @Test
   fun boundaryContainingQuoteIsRejected() {
-    val expected = assertFailsWith<IllegalArgumentException> {
-      MultipartBody.Builder(boundary = "a\"; charset=\"evil")
-    }
+    val expected =
+      assertFailsWith<IllegalArgumentException> {
+        MultipartBody.Builder(boundary = "a\"; charset=\"evil")
+      }
     assertThat(expected.message)
       .isEqualTo("invalid boundary: a\"; charset=\"evil")
   }
