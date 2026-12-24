@@ -203,7 +203,7 @@ class Http2Reader(
         streamId = streamId,
         source = source,
         length = dataLength,
-        paddingLength = length - dataLength
+        paddingLength = length - dataLength,
       )
       source.skip(skipByteCount.toLong())
     } else {
@@ -212,7 +212,7 @@ class Http2Reader(
         streamId = streamId,
         source = source,
         length = length,
-        paddingLength = 0
+        paddingLength = 0,
       )
     }
   }

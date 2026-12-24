@@ -480,7 +480,7 @@ class Http2Test {
           streamId: Int,
           source: BufferedSource,
           length: Int,
-          paddingLength: Int
+          paddingLength: Int,
         ) {
           assertThat(inFinished).isFalse()
           assertThat(streamId).isEqualTo(expectedStreamId)
@@ -847,7 +847,7 @@ class Http2Test {
         streamId: Int,
         source: BufferedSource,
         length: Int,
-        paddingLength: Int
+        paddingLength: Int,
       ) {
         assertThat(inFinished).isFalse()
         assertThat(streamId).isEqualTo(expectedStreamId)

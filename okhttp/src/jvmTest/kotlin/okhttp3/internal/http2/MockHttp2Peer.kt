@@ -255,7 +255,7 @@ class MockHttp2Peer : Closeable {
       streamId: Int,
       source: BufferedSource,
       length: Int,
-      paddingLength: Int
+      paddingLength: Int,
     ) {
       check(type == -1)
       this.type = Http2.TYPE_DATA

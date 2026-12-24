@@ -652,7 +652,7 @@ class Http2Connection internal constructor(
       streamId: Int,
       source: BufferedSource,
       length: Int,
-      paddingLength: Int
+      paddingLength: Int,
     ) {
       if (pushedStream(streamId)) {
         pushDataLater(streamId, source, length, inFinished)
