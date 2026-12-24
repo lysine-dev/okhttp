@@ -656,6 +656,7 @@ class Http2Connection internal constructor(
     ) {
       if (pushedStream(streamId)) {
         pushDataLater(streamId, source, length, inFinished)
+        updateConnectionFlowControl((length + paddingLength).toLong())
         return
       }
       val dataStream = getStream(streamId)
