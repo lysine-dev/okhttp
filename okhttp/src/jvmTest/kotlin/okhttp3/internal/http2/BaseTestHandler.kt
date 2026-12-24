@@ -25,13 +25,7 @@ internal open class BaseTestHandler : Http2Reader.Handler {
     streamId: Int,
     source: BufferedSource,
     length: Int,
-  ) {
-    fail("")
-  }
-
-  override fun dataPadding(
-    streamId: Int,
-    length: Int,
+    paddingLength: Int
   ) {
     fail("")
   }

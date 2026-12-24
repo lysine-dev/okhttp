@@ -13,6 +13,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+@file:OptIn(OkHttpInternalApi::class)
+
 package okhttp3.internal.http2
 
 import java.io.Closeable
@@ -21,6 +23,7 @@ import java.io.InterruptedIOException
 import java.util.concurrent.TimeUnit
 import okhttp3.Headers
 import okhttp3.internal.EMPTY_BYTE_ARRAY
+import okhttp3.internal.OkHttpInternalApi
 import okhttp3.internal.closeQuietly
 import okhttp3.internal.concurrent.Lockable
 import okhttp3.internal.concurrent.TaskRunner
@@ -649,6 +652,7 @@ class Http2Connection internal constructor(
       streamId: Int,
       source: BufferedSource,
       length: Int,
+      paddingLength: Int
     ) {
       if (pushedStream(streamId)) {
         pushDataLater(streamId, source, length, inFinished)
@@ -657,22 +661,14 @@ class Http2Connection internal constructor(
       val dataStream = getStream(streamId)
       if (dataStream == null) {
         writeSynResetLater(streamId, ErrorCode.PROTOCOL_ERROR)
-        updateConnectionFlowControl(length.toLong())
+        updateConnectionFlowControl((length + paddingLength).toLong())
         source.skip(length.toLong())
         return
       }
-      dataStream.receiveData(source, length)
+      dataStream.receiveData(source, length, paddingLength)
       if (inFinished) {
         dataStream.receiveHeaders(Headers.EMPTY, true)
       }
-    }
-
-    override fun dataPadding(
-      streamId: Int,
-      length: Int,
-    ) {
-      updateConnectionFlowControl(length.toLong())
-      getStream(streamId)?.source?.receivePadding(length.toLong())
     }
 
     override fun headers(

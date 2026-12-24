@@ -195,13 +195,25 @@ class Http2Reader(
       throw IOException("PROTOCOL_ERROR: FLAG_COMPRESSED without SETTINGS_COMPRESS_DATA")
     }
 
-    val padding = if (flags and FLAG_PADDED != 0) source.readByte() and 0xff else 0
-    val dataLength = lengthWithoutPadding(length, flags, padding)
-
-    handler.data(inFinished, streamId, source, dataLength)
-    source.skip(padding.toLong())
-    if (length > dataLength) {
-      handler.dataPadding(streamId, length - dataLength)
+    if (flags and FLAG_PADDED != 0) {
+      val skipByteCount = source.readByte() and 0xff
+      val dataLength = lengthWithoutPadding(length, flags, skipByteCount)
+      handler.data(
+        inFinished = inFinished,
+        streamId = streamId,
+        source = source,
+        length = dataLength,
+        paddingLength = length - dataLength
+      )
+      source.skip(skipByteCount.toLong())
+    } else {
+      handler.data(
+        inFinished = inFinished,
+        streamId = streamId,
+        source = source,
+        length = length,
+        paddingLength = 0
+      )
     }
   }
 
@@ -454,18 +466,20 @@ class Http2Reader(
   }
 
   interface Handler {
+    /**
+     * Receive data on [streamId].
+     *
+     * @param paddingLength the total number of padding bytes that accompany this data. This
+     *   includes the byte describing this length itself, if it was present. This function must not
+     *   consume these padding bytes.
+     */
     @Throws(IOException::class)
     fun data(
       inFinished: Boolean,
       streamId: Int,
       source: BufferedSource,
       length: Int,
-    )
-
-    /** Reports discarded DATA padding, including the Pad Length field. */
-    fun dataPadding(
-      streamId: Int,
-      length: Int,
+      paddingLength: Int,
     )
 
     /**

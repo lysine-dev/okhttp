@@ -480,6 +480,7 @@ class Http2Test {
           streamId: Int,
           source: BufferedSource,
           length: Int,
+          paddingLength: Int
         ) {
           assertThat(inFinished).isFalse()
           assertThat(streamId).isEqualTo(expectedStreamId)
@@ -846,22 +847,16 @@ class Http2Test {
         streamId: Int,
         source: BufferedSource,
         length: Int,
+        paddingLength: Int
       ) {
         assertThat(inFinished).isFalse()
         assertThat(streamId).isEqualTo(expectedStreamId)
         assertThat(length).isEqualTo(1123)
+        paddingBytes.addAndGet(paddingLength)
         val data = source.readByteString(length.toLong())
         for (b in data.toByteArray()) {
           assertThat(b).isEqualTo(2.toByte())
         }
-      }
-
-      override fun dataPadding(
-        streamId: Int,
-        length: Int,
-      ) {
-        assertThat(streamId).isEqualTo(expectedStreamId)
-        paddingBytes.addAndGet(length)
       }
     }
 

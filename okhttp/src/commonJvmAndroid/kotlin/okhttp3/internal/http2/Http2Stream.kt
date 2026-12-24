@@ -13,6 +13,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+@file:OptIn(OkHttpInternalApi::class)
+
 package okhttp3.internal.http2
 
 import java.io.EOFException
@@ -21,6 +23,7 @@ import java.io.InterruptedIOException
 import java.net.SocketTimeoutException
 import java.util.ArrayDeque
 import okhttp3.Headers
+import okhttp3.internal.OkHttpInternalApi
 import okhttp3.internal.concurrent.Lockable
 import okhttp3.internal.concurrent.assertLockNotHeld
 import okhttp3.internal.concurrent.notifyAll
@@ -290,10 +293,11 @@ class Http2Stream internal constructor(
   fun receiveData(
     source: BufferedSource,
     length: Int,
+    paddingLength: Int,
   ) {
     assertLockNotHeld()
 
-    this.source.receive(source, length.toLong())
+    this.source.receive(source, length.toLong(), paddingLength.toLong())
   }
 
   /** Accept headers from the network and store them until the client calls [takeHeaders]. */
@@ -438,7 +442,7 @@ class Http2Stream internal constructor(
           // flow-control window. This is necessary because we don't transmit window updates until
           // the application reads the data. If we throw this prior to updating the connection
           // flow-control window, we risk having it go to 0 preventing the server from sending data.
-          throw errorExceptionToDeliver!!
+          throw errorExceptionToDeliver
         }
 
         return -1L // This source is exhausted.
@@ -451,19 +455,6 @@ class Http2Stream internal constructor(
         connection.writeWindowUpdateLater(id, unacknowledgedBytesRead)
         readBytes.update(acknowledged = unacknowledgedBytesRead)
       }
-    }
-
-    /** Padding is consumed by the reader, so it can be acknowledged without an application read. */
-    internal fun receivePadding(byteCount: Long) {
-      assertLockNotHeld()
-
-      withLock {
-        readBytes.update(total = byteCount)
-        if (!closed && errorCode == null) {
-          acknowledgeBytesRead()
-        }
-      }
-      connection.flowControlListener.receivingStreamWindowChanged(id, readBytes, readBuffer.size)
     }
 
     private fun updateConnectionFlowControl(read: Long) {
@@ -480,6 +471,7 @@ class Http2Stream internal constructor(
     internal fun receive(
       source: BufferedSource,
       byteCount: Long,
+      paddingLength: Long,
     ) {
       assertLockNotHeld()
 
@@ -527,11 +519,19 @@ class Http2Stream internal constructor(
         }
       }
 
+      // If the peer sent padding bytes, immediately mark them received.
+      if (paddingLength > 0L) {
+        withLock {
+          readBytes.update(total = paddingLength)
+          acknowledgeBytesRead()
+        }
+      }
+
       // Update the connection flow control, as this is a shared resource.
       // Even if our stream doesn't need more data, others might.
       // But delay updating the stream flow control until that stream has been
       // consumed
-      updateConnectionFlowControl(byteCount)
+      updateConnectionFlowControl(byteCount + paddingLength)
 
       // Notify that buffer size changed
       connection.flowControlListener.receivingStreamWindowChanged(id, readBytes, readBuffer.size)
