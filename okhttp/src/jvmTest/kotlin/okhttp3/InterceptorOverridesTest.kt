@@ -15,8 +15,6 @@
  */
 package okhttp3
 
-import app.cash.burst.Burst
-import app.cash.burst.burstValues
 import assertk.assertFailure
 import assertk.assertThat
 import assertk.assertions.hasMessage
@@ -61,8 +59,10 @@ import okio.Path.Companion.toPath
 import okio.fakefilesystem.FakeFileSystem
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.EnumSource
+import org.junitpioneer.jupiter.cartesian.CartesianTest
 
-@Burst
 class InterceptorOverridesTest {
   @RegisterExtension
   val platform = PlatformRule()
@@ -79,28 +79,32 @@ class InterceptorOverridesTest {
    * Test that we can override in a Application Interceptor, purely by seeing that the chain reports
    * the override in a Network Interceptor.
    */
-  @Test
+  @CartesianTest
   fun testOverrideInApplicationInterceptor(
-    override: OverrideParam =
-      burstValues(
-        OverrideParam.Authenticator,
-        OverrideParam.Cache,
-        OverrideParam.CertificatePinner,
-        OverrideParam.ConnectTimeout,
-        OverrideParam.ConnectionPool,
-        OverrideParam.CookieJar,
-        OverrideParam.Dns,
-        OverrideParam.HostnameVerifier,
-        OverrideParam.Proxy,
-        OverrideParam.ProxyAuthenticator,
-        OverrideParam.ProxySelector,
-        OverrideParam.ReadTimeout,
-        OverrideParam.RetryOnConnectionFailure,
-        OverrideParam.SocketFactory,
-        OverrideParam.SslSocketFactory,
-        OverrideParam.WriteTimeout,
-        OverrideParam.X509TrustManager,
-      ),
+    @CartesianTest.Enum(
+      value = OverrideParam::class,
+      names = [
+        "Authenticator",
+        "Cache",
+        "CertificatePinner",
+        "ConnectTimeout",
+        "ConnectionPool",
+        "CookieJar",
+        "Dns",
+        "HostnameVerifier",
+        "Proxy",
+        "ProxyAuthenticator",
+        "ProxySelector",
+        "ReadTimeout",
+        "RetryOnConnectionFailure",
+        "SocketFactory",
+        "SslSocketFactory",
+        "WriteTimeout",
+        "X509TrustManager",
+      ],
+    )
+    override: OverrideParam,
+    @CartesianTest.Values(booleans = [true, false])
     isDefault: Boolean,
   ) {
     fun <T> Override<T>.testApplicationInterceptor(chain: Interceptor.Chain): Response {
@@ -141,28 +145,31 @@ class InterceptorOverridesTest {
   /**
    * Test that we can't override in a Network Interceptor, which will throw an exception.
    */
-  @Test
+  @ParameterizedTest
+  @EnumSource(
+    value = OverrideParam::class,
+    names = [
+        "Authenticator",
+        "Cache",
+        "CertificatePinner",
+        "ConnectTimeout",
+        "ConnectionPool",
+        "CookieJar",
+        "Dns",
+        "HostnameVerifier",
+        "Proxy",
+        "ProxyAuthenticator",
+        "ProxySelector",
+        "ReadTimeout",
+        "RetryOnConnectionFailure",
+        "SocketFactory",
+        "SslSocketFactory",
+        "WriteTimeout",
+        "X509TrustManager",
+    ],
+  )
   fun testOverrideInNetworkInterceptor(
-    override: OverrideParam =
-      burstValues(
-        OverrideParam.Authenticator,
-        OverrideParam.Cache,
-        OverrideParam.CertificatePinner,
-        OverrideParam.ConnectTimeout,
-        OverrideParam.ConnectionPool,
-        OverrideParam.CookieJar,
-        OverrideParam.Dns,
-        OverrideParam.HostnameVerifier,
-        OverrideParam.Proxy,
-        OverrideParam.ProxyAuthenticator,
-        OverrideParam.ProxySelector,
-        OverrideParam.ReadTimeout,
-        OverrideParam.RetryOnConnectionFailure,
-        OverrideParam.SocketFactory,
-        OverrideParam.SslSocketFactory,
-        OverrideParam.WriteTimeout,
-        OverrideParam.X509TrustManager,
-      ),
+    override: OverrideParam,
   ) {
     with(override.override) {
       client =
@@ -192,29 +199,33 @@ class InterceptorOverridesTest {
    * Test that if we set a bad implementation on the OkHttpClient directly, that we can avoid the failure
    * by setting a good override.
    */
-  @Test
+  @CartesianTest
   fun testOverrideBadImplementation(
-    override: OverrideParam =
-      burstValues(
-        OverrideParam.Authenticator,
-        OverrideParam.Cache,
-        OverrideParam.CertificatePinner,
-        OverrideParam.ConnectTimeout,
-        OverrideParam.ConnectionPool,
-        OverrideParam.CookieJar,
-        OverrideParam.Dns,
-        OverrideParam.HostnameVerifier,
-        OverrideParam.Proxy,
-        OverrideParam.ProxyAuthenticator,
-        OverrideParam.ProxySelector,
-        OverrideParam.ReadTimeout,
-        OverrideParam.RetryOnConnectionFailure,
-        OverrideParam.SocketFactory,
-        OverrideParam.SslSocketFactory,
-        OverrideParam.WriteTimeout,
-        OverrideParam.X509TrustManager,
-      ),
-    testItFails: Boolean = false,
+    @CartesianTest.Enum(
+      value = OverrideParam::class,
+      names = [
+        "Authenticator",
+        "Cache",
+        "CertificatePinner",
+        "ConnectTimeout",
+        "ConnectionPool",
+        "CookieJar",
+        "Dns",
+        "HostnameVerifier",
+        "Proxy",
+        "ProxyAuthenticator",
+        "ProxySelector",
+        "ReadTimeout",
+        "RetryOnConnectionFailure",
+        "SocketFactory",
+        "SslSocketFactory",
+        "WriteTimeout",
+        "X509TrustManager",
+      ],
+    )
+    override: OverrideParam,
+    @CartesianTest.Values(booleans = [true, false])
+    testItFails: Boolean,
   ) {
     when (override) {
       OverrideParam.ProxyAuthenticator -> {
