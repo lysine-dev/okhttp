@@ -15,7 +15,6 @@
  */
 package okhttp3.internal.http
 
-import app.cash.burst.Burst
 import assertk.assertThat
 import assertk.assertions.contains
 import assertk.assertions.doesNotContain
@@ -48,7 +47,6 @@ import okhttp3.OkHttpClientTestRule
 import okhttp3.Protocol.HTTP_1_1
 import okhttp3.Request
 import okhttp3.RequestBody
-import okhttp3.SimpleProvider
 import okhttp3.internal.http.CancelTest.CancelMode.CANCEL
 import okhttp3.internal.http.CancelTest.CancelMode.INTERRUPT
 import okhttp3.internal.http.CancelTest.ConnectionType.H2
@@ -65,14 +63,21 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
+import org.junit.jupiter.api.extension.ExtensionContext
 import org.junit.jupiter.api.extension.RegisterExtension
+import org.junit.jupiter.params.ParameterizedClass
+import org.junit.jupiter.params.provider.Arguments
+import org.junit.jupiter.params.provider.ArgumentsProvider
+import org.junit.jupiter.params.provider.ArgumentsSource
+import org.junit.jupiter.params.support.ParameterDeclarations
 
 @Timeout(30)
 @Tag("Slow")
-@Burst
+@ParameterizedClass
+@ArgumentsSource(CancelModelParamProvider::class)
 class CancelTest(
-  private val cancelMode: CancelMode = INTERRUPT,
-  private val connectionType: ConnectionType = H2,
+  private val cancelMode: CancelMode,
+  private val connectionType: ConnectionType,
 ) {
   @JvmField @RegisterExtension
   val platform = PlatformRule()
@@ -308,14 +313,13 @@ class CancelTest(
   }
 }
 
-class CancelModelParamProvider : SimpleProvider() {
-  override fun arguments() =
-    CancelTest.CancelMode.values().flatMap { c ->
-      CancelTest.ConnectionType.values().map { x ->
-        Pair(
-          c,
-          x,
-        )
-      }
+class CancelModelParamProvider : ArgumentsProvider {
+  override fun provideArguments(
+    parameters: ParameterDeclarations?,
+    context: ExtensionContext?,
+  ) = CancelTest.CancelMode.entries.flatMap { c ->
+    CancelTest.ConnectionType.entries.map { x ->
+      Arguments.of(c, x)
     }
+  }.stream()
 }
