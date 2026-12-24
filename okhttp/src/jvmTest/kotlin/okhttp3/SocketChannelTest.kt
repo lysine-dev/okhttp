@@ -15,13 +15,12 @@
  */
 package okhttp3
 
-import app.cash.burst.Burst
-import app.cash.burst.burstValues
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isNotEmpty
 import assertk.assertions.isNotNull
 import java.io.IOException
+import java.lang.reflect.Parameter
 import java.net.InetAddress
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit.SECONDS
@@ -37,8 +36,6 @@ import okhttp3.Protocol.HTTP_1_1
 import okhttp3.Protocol.HTTP_2
 import okhttp3.Provider.CONSCRYPT
 import okhttp3.TlsExtensionMode.STANDARD
-import okhttp3.TlsVersion.TLS_1_2
-import okhttp3.TlsVersion.TLS_1_3
 import okhttp3.sockets.DelegatingSSLSocketFactory
 import okhttp3.testing.PlatformRule
 import okhttp3.tls.HandshakeCertificates
@@ -47,14 +44,17 @@ import org.junit.jupiter.api.Assumptions.assumeFalse
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
-import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
+import org.junit.jupiter.api.extension.ExtensionContext
 import org.junit.jupiter.api.extension.RegisterExtension
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ArgumentsSource
+import org.junitpioneer.jupiter.cartesian.CartesianArgumentsSource
+import org.junitpioneer.jupiter.cartesian.CartesianParameterArgumentsProvider
+import org.junitpioneer.jupiter.cartesian.CartesianTest
 
-@Suppress("UsePropertyAccessSyntax")
 @Timeout(6)
 @Tag("slow")
-@Burst
 class SocketChannelTest {
   @JvmField @RegisterExtension
   val platform = PlatformRule()
@@ -94,18 +94,24 @@ class SocketChannelTest {
     platform.assumeNotBouncyCastle()
   }
 
-  @Test
-  fun testHttp(socketMode: SocketMode = burstValues(Channel, Standard)) {
+  @ParameterizedTest
+  @ArgumentsSource(StandardAndChannelSocketModeArgumentsProvider::class)
+  fun testHttp(socketMode: SocketMode) {
     testConnection(socketMode)
   }
 
-  @Test
+  @CartesianTest
   fun testHttps(
-    provider: Provider = Provider.JSSE,
-    protocol: Protocol = burstValues(HTTP_1_1, HTTP_2),
-    tlsVersion: TlsVersion = burstValues(TLS_1_3, TLS_1_2),
-    socketMode: SocketMode = burstValues(Channel, Standard),
-    tlsExtensionMode: TlsExtensionMode = TlsExtensionMode.STANDARD,
+    @CartesianTest.Enum(Provider::class)
+    provider: Provider,
+    @CartesianTest.Enum(Protocol::class, names = ["HTTP_1_1", "HTTP_2"])
+    protocol: Protocol,
+    @CartesianTest.Enum(TlsVersion::class, names = ["TLS_1_3", "TLS_1_2"])
+    tlsVersion: TlsVersion,
+    @CartesianArgumentsSource(StandardAndChannelSocketModeArgumentsProvider::class)
+    socketMode: SocketMode,
+    @CartesianTest.Enum(TlsExtensionMode::class)
+    tlsExtensionMode: TlsExtensionMode,
   ) {
     testConnection(TlsInstance(provider, protocol, tlsVersion, socketMode, tlsExtensionMode))
   }
@@ -270,4 +276,9 @@ enum class Provider {
 enum class TlsExtensionMode {
   DISABLED,
   STANDARD,
+}
+
+private class StandardAndChannelSocketModeArgumentsProvider : SimpleProvider(), CartesianParameterArgumentsProvider<SocketMode> {
+  override fun arguments() = listOf(Channel, Standard)
+  override fun provideArguments(context: ExtensionContext, parameter: Parameter) = arguments().stream()
 }
