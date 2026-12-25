@@ -38,6 +38,7 @@ import okhttp3.internal.commonRemoveAll
 import okhttp3.internal.commonSet
 import okhttp3.internal.commonToHeaders
 import okhttp3.internal.commonToString
+import okio.ByteString.Companion.encodeUtf8
 import okhttp3.internal.commonValue
 import okhttp3.internal.commonValues
 import okhttp3.internal.headersCheckName
@@ -125,7 +126,7 @@ class Headers internal constructor(
     var result = (namesAndValues.size * 2).toLong()
 
     for (i in 0 until namesAndValues.size) {
-      result += namesAndValues[i].length.toLong()
+      result += namesAndValues[i].encodeUtf8().size.toLong()
     }
 
     return result

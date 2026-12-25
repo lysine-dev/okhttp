@@ -129,6 +129,22 @@ class HeadersTest {
     }
   }
 
+  @Test fun builderAllowsObsTextInsideHeaderComment() {
+    val headers = Headers.Builder()
+      .add("User-Agent", "Peer (Naïve)")
+      .build()
+
+    assertThat(headers["User-Agent"]).isEqualTo("Peer (Naïve)")
+  }
+
+  @Test fun builderRejectsInvalidEscapedCharactersInHeaderComment() {
+    for (value in listOf("Peer (\\\u0000)", "Peer (\\\r)", "Peer (\\\n)", "Peer (\\\u007f)", "Peer (\\\u0100)")) {
+      assertFailsWith<IllegalArgumentException> {
+        Headers.Builder().add("User-Agent", value)
+      }
+    }
+  }
+
   @Test fun varargFactoryRejectsUnicodeInHeaderName() {
     assertFailsWith<IllegalArgumentException> {
       headersOf("héader1", "value1")

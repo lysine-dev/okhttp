@@ -152,11 +152,37 @@ internal fun headersCheckValue(
   value: String,
   name: String,
 ) {
+  var commentDepth = 0
+  var escaped = false
+
   for (i in value.indices) {
     val c = value[i]
-    require(c == '\t' || c in '\u0020'..'\u007e') {
+
+    require(
+      c == '\t' || c in '\u0020'..'\u007e' || (commentDepth > 0 && c in '\u0080'..'\u00ff'),
+    ) {
       "Unexpected char 0x${c.charCode()} at $i in $name value" +
         (if (isSensitiveHeader(name)) "" else ": $value")
+    }
+
+    if (escaped) {
+      escaped = false
+      continue
+    }
+
+    if (commentDepth > 0 && c == '\\') {
+      escaped = true
+      continue
+    }
+
+    if (c == '(') {
+      commentDepth++
+      continue
+    }
+
+    if (c == ')' && commentDepth > 0) {
+      commentDepth--
+      continue
     }
   }
 }
