@@ -19,6 +19,7 @@ import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
 import assertk.assertions.isTrue
+import java.io.EOFException
 import java.io.IOException
 import java.util.Arrays
 import java.util.concurrent.atomic.AtomicInteger
@@ -563,7 +564,11 @@ class Http2Test {
     assertThat(paddingBytes.get()).isEqualTo(1)
   }
 
-  @Test fun truncatedDataPaddingIsNotReported() {
+  /**
+   * If we fail to skip the padding because the stream EOFs, it's inconsequential how many bytes are
+   * acknowledged.
+   */
+  @Test fun truncatedPadding() {
     writeMedium(frame, 1123 + 1 + 39)
     frame.writeByte(Http2.TYPE_DATA)
     frame.writeByte(FLAG_PADDED)
@@ -572,10 +577,11 @@ class Http2Test {
     frame.write(ByteArray(1123) { 2 })
     frame.write(ByteArray(38))
     val paddingBytes = AtomicInteger()
-    assertFailsWith<IOException> {
-      reader.nextFrame(requireSettings = false, assertData(paddingBytes))
-    }
-    assertThat(paddingBytes.get()).isEqualTo(0)
+    val e =
+      assertFailsWith<EOFException> {
+        reader.nextFrame(requireSettings = false, assertData(paddingBytes))
+      }
+    assertThat(paddingBytes.get()).isEqualTo(40)
   }
 
   @Test fun readPaddedHeadersFrame() {
