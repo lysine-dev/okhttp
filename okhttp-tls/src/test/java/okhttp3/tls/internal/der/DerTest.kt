@@ -28,7 +28,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.TimeZone
 import kotlin.test.assertFailsWith
-import org.junitpioneer.jupiter.DefaultLocale
 import okhttp3.tls.internal.der.CertificateAdapters.generalNameDnsName
 import okhttp3.tls.internal.der.CertificateAdapters.generalNameIpAddress
 import okhttp3.tls.internal.der.ObjectIdentifiers.BASIC_CONSTRAINTS
@@ -41,6 +40,7 @@ import okio.ByteString.Companion.encodeUtf8
 import okio.ByteString.Companion.toByteString
 import org.junit.jupiter.api.Disabled
 import org.junit.jupiter.api.Test
+import org.junitpioneer.jupiter.DefaultLocale
 
 internal class DerTest {
   @Test fun `decode tag and length`() {
@@ -765,7 +765,8 @@ internal class DerTest {
   }
 
   @DefaultLocale("th-TH")
-  @Test fun `format times independently of the default locale`() {
+  @Test
+  fun `format times independently of the default locale`() {
     assertThat(Adapters.formatUtcTime(0L)).isEqualTo("700101000000Z")
     assertThat(Adapters.formatGeneralizedTime(0L)).isEqualTo("19700101000000Z")
   }
