@@ -40,6 +40,7 @@ import okio.ByteString.Companion.encodeUtf8
 import okio.ByteString.Companion.toByteString
 import org.junit.jupiter.api.Disabled
 import org.junit.jupiter.api.Test
+import org.junitpioneer.jupiter.DefaultLocale
 
 internal class DerTest {
   @Test fun `decode tag and length`() {
@@ -761,6 +762,13 @@ internal class DerTest {
       .isEqualTo("500101000000Z")
     assertThat(Adapters.formatUtcTime(date("2049-12-31T23:59:59.000+0000").time))
       .isEqualTo("491231235959Z")
+  }
+
+  @DefaultLocale("th-TH")
+  @Test
+  fun `format times independently of the default locale`() {
+    assertThat(Adapters.formatUtcTime(0L)).isEqualTo("700101000000Z")
+    assertThat(Adapters.formatGeneralizedTime(0L)).isEqualTo("19700101000000Z")
   }
 
   @Test fun `parse generalized time`() {
