@@ -101,10 +101,8 @@ public class MockWebServer : Closeable {
     )
   private val taskRunner = TaskRunner(taskRunnerBackend)
   private val requestQueue = LinkedBlockingQueue<RecordedRequest>()
-  private val openClientSockets =
-    Collections.newSetFromMap(ConcurrentHashMap<Socket, Boolean>())
-  private val openConnections =
-    Collections.newSetFromMap(ConcurrentHashMap<Http2Connection, Boolean>())
+  private val openSocketHandlers =
+    Collections.newSetFromMap(ConcurrentHashMap<SocketHandler, Boolean>())
 
   private val atomicRequestCount = AtomicInteger()
 
@@ -356,17 +354,12 @@ public class MockWebServer : Closeable {
       // Release all sockets and all threads, even if any close fails.
       serverSocket?.closeQuietly()
 
-      val openClientSocket = openClientSockets.iterator()
-      while (openClientSocket.hasNext()) {
-        openClientSocket.next().closeQuietly()
-        openClientSocket.remove()
+      val openSocketHandlers = openSocketHandlers.iterator()
+      while (openSocketHandlers.hasNext()) {
+        openSocketHandlers.next().closeQuietly()
+        openSocketHandlers.remove()
       }
 
-      val httpConnection = openConnections.iterator()
-      while (httpConnection.hasNext()) {
-        httpConnection.next().closeQuietly()
-        httpConnection.remove()
-      }
       dispatcher.close()
     }
   }
@@ -392,7 +385,6 @@ public class MockWebServer : Closeable {
         )
         socket.close()
       } else {
-        openClientSockets.add(socket)
         serveConnection(nextConnectionIndex++, socket, peek)
       }
     }
@@ -423,17 +415,20 @@ public class MockWebServer : Closeable {
     firstExchangePeek: MockResponse,
   ) {
     taskRunner.newQueue().execute("MockWebServer ${raw.remoteSocketAddress}", cancelable = false) {
+      var closeSocketHandler = true
+      val socketHandler = SocketHandler(connectionIndex, raw, firstExchangePeek)
+      openSocketHandlers += socketHandler
       try {
-        SocketHandler(connectionIndex, raw, firstExchangePeek).handle()
+        closeSocketHandler = socketHandler.handle()
       } catch (e: IOException) {
         logger.fine("$this connection from ${raw.inetAddress} failed: $e")
-        raw.closeQuietly()
       } catch (e: Exception) {
         logger.log(Level.SEVERE, "$this connection from ${raw.inetAddress} crashed", e)
-        raw.closeQuietly()
-      } catch (e: Error) {
-        raw.closeQuietly()
-        throw e
+      } finally {
+        if (closeSocketHandler) {
+          socketHandler.closeQuietly()
+          openSocketHandlers -= socketHandler
+        }
       }
     }
   }
@@ -442,12 +437,19 @@ public class MockWebServer : Closeable {
     private val connectionIndex: Int,
     private val raw: Socket,
     private val firstExchangePeek: MockResponse,
-  ) {
+  ) : Closeable {
     private var nextExchangeIndex = 0
+    @Volatile private var closeable: Closeable = raw
 
+    /**
+     * Sets up HTTP service on the socket. If the socket negotiates an HTTP/2 connection, this may
+     * continue to serve HTTP/2 on the socket as this function returns.
+     *
+     * @return true if the socket is no longer needed and should be closed by the caller.
+     */
     @Throws(Exception::class)
-    fun handle() {
-      if (!processTunnelRequests()) return
+    fun handle() : Boolean {
+      if (processTunnelRequests()) return true
 
       val protocol: Protocol
       val socket: MockWebServerSocket
@@ -460,22 +462,21 @@ public class MockWebServer : Closeable {
               socket = MockWebServerSocket(raw),
             )
             processHandshakeFailure(raw)
-            return
+            return true
           }
-          val sslSocket =
-            sslSocketFactory!!.createSocket(
-              raw,
-              raw.inetAddress.hostAddress,
-              raw.port,
-              true,
-            ) as SSLSocket
+          val sslSocket = sslSocketFactory!!.createSocket(
+            raw,
+            raw.inetAddress.hostAddress,
+            raw.port,
+            true,
+          ) as SSLSocket
+          this.closeable = sslSocket
           sslSocket.useClientMode = false
           if (clientAuth == CLIENT_AUTH_REQUIRED) {
             sslSocket.needClientAuth = true
           } else if (clientAuth == CLIENT_AUTH_REQUESTED) {
             sslSocket.wantClientAuth = true
           }
-          openClientSockets.add(sslSocket)
 
           if (protocolNegotiationEnabled) {
             Platform.get().configureTlsExtensions(
@@ -502,7 +503,6 @@ public class MockWebServer : Closeable {
           } else {
             protocol = Protocol.HTTP_1_1
           }
-          openClientSockets.remove(raw)
         }
 
         else -> {
@@ -521,7 +521,7 @@ public class MockWebServer : Closeable {
           exchangeIndex = nextExchangeIndex++,
           socket = socket,
         )
-        return // Ignore the socket until the server is shut down!
+        return false // Ignore the socket until the server is shut down!
       }
 
       if (protocol === Protocol.HTTP_2 || protocol === Protocol.H2_PRIOR_KNOWLEDGE) {
@@ -533,9 +533,8 @@ public class MockWebServer : Closeable {
             .listener(http2SocketHandler)
             .build()
         connection.start()
-        openConnections.add(connection)
-        openClientSockets.remove(socket.javaNetSocket)
-        return
+        this.closeable = connection
+        return false
       } else if (protocol !== Protocol.HTTP_1_1) {
         throw AssertionError()
       }
@@ -549,30 +548,27 @@ public class MockWebServer : Closeable {
         )
       }
 
-      socket.close()
-      openClientSockets.remove(socket.javaNetSocket)
+      return true
     }
 
     /**
-     * Respond to `CONNECT` requests until a non-tunnel response is peeked. Returns true if further
-     * calls should be attempted on the socket.
+     * Respond to `CONNECT` requests until a non-tunnel response is peeked.
+     *
+     * Returns true to immediately close this handler.
      */
     @Throws(IOException::class, InterruptedException::class)
     private fun processTunnelRequests(): Boolean {
-      if (!dispatcher.peek().inTunnel) return true // No tunnel requests.
+      if (!dispatcher.peek().inTunnel) return false // No tunnel requests.
 
       val socket = MockWebServerSocket(raw)
       while (true) {
         val socketStillGood = processOneRequest(socket)
 
         // Clean up after the last exchange on a socket.
-        if (!socketStillGood) {
-          raw.close()
-          openClientSockets.remove(raw)
-          return false
-        }
+        if (!socketStillGood) return true
 
-        if (!dispatcher.peek().inTunnel) return true // No more tunnel requests.
+        // No more tunnel requests.
+        if (!dispatcher.peek().inTunnel) return false
       }
     }
 
@@ -640,6 +636,10 @@ public class MockWebServer : Closeable {
           close()
         }
       }
+    }
+
+    override fun close() {
+      closeable.close()
     }
   }
 
