@@ -439,6 +439,7 @@ public class MockWebServer : Closeable {
     private val firstExchangePeek: MockResponse,
   ) : Closeable {
     private var nextExchangeIndex = 0
+
     @Volatile private var closeable: Closeable = raw
 
     /**
@@ -448,7 +449,7 @@ public class MockWebServer : Closeable {
      * @return true if the socket is no longer needed and should be closed by the caller.
      */
     @Throws(Exception::class)
-    fun handle() : Boolean {
+    fun handle(): Boolean {
       if (processTunnelRequests()) return true
 
       val protocol: Protocol
@@ -464,12 +465,13 @@ public class MockWebServer : Closeable {
             processHandshakeFailure(raw)
             return true
           }
-          val sslSocket = sslSocketFactory!!.createSocket(
-            raw,
-            raw.inetAddress.hostAddress,
-            raw.port,
-            true,
-          ) as SSLSocket
+          val sslSocket =
+            sslSocketFactory!!.createSocket(
+              raw,
+              raw.inetAddress.hostAddress,
+              raw.port,
+              true,
+            ) as SSLSocket
           this.closeable = sslSocket
           sslSocket.useClientMode = false
           if (clientAuth == CLIENT_AUTH_REQUIRED) {
