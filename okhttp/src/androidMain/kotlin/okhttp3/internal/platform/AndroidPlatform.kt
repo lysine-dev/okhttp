@@ -103,6 +103,15 @@ class AndroidPlatform :
       ?.configureTlsExtensions(sslSocket, hostname, protocols, echConfigList)
   }
 
+  override fun configureNamedGroups(
+    sslSocket: SSLSocket,
+    namedGroups: Array<String>,
+  ) {
+    socketAdapters
+      .find { it.matchesSocket(sslSocket) }
+      ?.configureNamedGroups(sslSocket, namedGroups)
+  }
+
   override fun getSelectedProtocol(sslSocket: SSLSocket): String? =
     // No TLS extensions if the socket class is custom.
     socketAdapters.find { it.matchesSocket(sslSocket) }?.getSelectedProtocol(sslSocket)
