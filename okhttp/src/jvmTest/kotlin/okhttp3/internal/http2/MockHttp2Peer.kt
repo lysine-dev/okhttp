@@ -255,21 +255,14 @@ class MockHttp2Peer : Closeable {
       streamId: Int,
       source: BufferedSource,
       length: Int,
+      paddingLength: Int,
     ) {
       check(type == -1)
       this.type = Http2.TYPE_DATA
       this.inFinished = inFinished
       this.streamId = streamId
       this.data = source.readByteString(length.toLong()).toByteArray()
-    }
-
-    override fun dataPadding(
-      streamId: Int,
-      length: Int,
-    ) {
-      check(type == Http2.TYPE_DATA)
-      check(this.streamId == streamId)
-      this.padding = length
+      this.padding = paddingLength
     }
 
     override fun rstStream(
