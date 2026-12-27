@@ -129,7 +129,7 @@ The latest release is available on [Maven Central](https://search.maven.org/arti
 implementation("com.squareup.okhttp3:okhttp:5.5.1")
 ```
 
-Snapshot builds are [available][snap]. [R8 and ProGuard][r8_proguard] rules are available.
+Snapshot builds are available. [R8 and ProGuard][r8_proguard] rules are available.
 
 Also, we have a [bill of materials (BOM)][bom] available to help you keep OkHttp artifacts up to date and be sure about version compatibility.
 
@@ -277,5 +277,5 @@ limitations under the License.
  [post_example]: https://raw.github.com/lysine-dev/okhttp/master/samples/guide/src/main/java/okhttp3/guide/PostExample.java
  [r8_proguard]: https://lysine.dev/okhttp/features/r8_proguard/
  [recipes]: https://lysine.dev/okhttp/recipes/
- [snap]: https://s01.oss.sonatype.org/content/repositories/snapshots/
+ 
  [tls_history]: https://lysine.dev/okhttp/tls_configuration_history/
