@@ -16,6 +16,7 @@
 package okhttp3
 
 import assertk.assertThat
+import assertk.assertions.hasMessage
 import assertk.assertions.isEqualTo
 import java.io.IOException
 import java.nio.charset.StandardCharsets
@@ -106,30 +107,47 @@ class MultipartBodyTest {
   }
 
   @Test
-  fun boundaryWithNonTokenCharacterIsQuoted() {
-    val body =
-      MultipartBody
-        .Builder("abc:def")
-        .addPart("Hello, World!".toRequestBody(null))
-        .build()
-    assertThat(body.boundary).isEqualTo("abc:def")
-    assertThat(body.contentType().toString())
-      .isEqualTo("multipart/mixed; boundary=\"abc:def\"")
-    assertThat(body.contentType().parameter("boundary")).isEqualTo("abc:def")
+  fun boundaryWithNonTokenCharactersAreRejected() {
+    assertThat(assertFailsWith<IllegalArgumentException> { MultipartBody.Builder("abc:def") })
+      .hasMessage("invalid boundary: abc:def")
+    assertThat(assertFailsWith<IllegalArgumentException> { MultipartBody.Builder("abc\\def") })
+      .hasMessage("invalid boundary: abc\\def")
+    assertThat(assertFailsWith<IllegalArgumentException> { MultipartBody.Builder("abc?def") })
+      .hasMessage("invalid boundary: abc?def")
   }
 
   @Test
   fun boundaryContainingQuoteIsRejected() {
-    val builder =
+    val expected =
+      assertFailsWith<IllegalArgumentException> {
+        MultipartBody.Builder(boundary = "a\"; charset=\"evil")
+      }
+    assertThat(expected.message)
+      .isEqualTo("invalid boundary: a\"; charset=\"evil")
+  }
+
+  @Test
+  fun boundaryWithPermittedCharactersIsAccepted() {
+    val body =
       MultipartBody
-        .Builder("a\"; charset=\"evil")
+        .Builder("AZaz09-!#$%&'*+.^_`{|}~")
         .addPart("Hello, World!".toRequestBody(null))
-    assertFailsWith<IllegalArgumentException> {
-      builder.build()
-    }.also { expected ->
-      assertThat(expected.message)
-        .isEqualTo("boundary contains a character that can't be quoted: a\"; charset=\"evil")
-    }
+        .build()
+    assertThat(body.contentType().toString())
+      .isEqualTo("multipart/mixed; boundary=AZaz09-!#$%&'*+.^_`{|}~")
+    val encodedBody =
+      Buffer()
+        .apply { body.writeTo(this) }
+        .readUtf8()
+    assertThat(encodedBody).isEqualTo(
+      """
+      |--AZaz09-!#$%&'*+.^_`{|}~
+      |
+      |Hello, World!
+      |--AZaz09-!#$%&'*+.^_`{|}~--
+      |
+      """.trimMargin().replace("\n", "\r\n"),
+    )
   }
 
   @Test
