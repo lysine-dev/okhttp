@@ -161,6 +161,8 @@ class Http2Writer(
    *
    * @param source the buffer to draw bytes from. May be null if byteCount is 0.
    * @param byteCount must be between 0 and the minimum of `source.length` and [maxDataLength].
+   * @param flush true to immediately flush data to the underlying socket. Pass true when the stream
+   *   or connection's flow control window is exhausted after this frame.
    */
   @Throws(IOException::class)
   fun data(
@@ -168,12 +170,13 @@ class Http2Writer(
     streamId: Int,
     source: Buffer?,
     byteCount: Int,
+    flush: Boolean = false,
   ) {
     withLock {
       if (closed) throw IOException("closed")
       var flags = FLAG_NONE
       if (outFinished) flags = flags or FLAG_END_STREAM
-      dataFrame(streamId, flags, source, byteCount)
+      dataFrame(streamId, flags, source, byteCount, flush)
     }
   }
 
@@ -183,6 +186,7 @@ class Http2Writer(
     flags: Int,
     buffer: Buffer?,
     byteCount: Int,
+    flush: Boolean,
   ) {
     frameHeader(
       streamId = streamId,
@@ -192,6 +196,9 @@ class Http2Writer(
     )
     if (byteCount > 0) {
       sink.write(buffer!!, byteCount.toLong())
+    }
+    if (flush) {
+      sink.flush()
     }
   }
 

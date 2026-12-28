@@ -21,6 +21,7 @@ import java.io.InterruptedIOException
 import java.util.concurrent.TimeUnit
 import okhttp3.Headers
 import okhttp3.internal.EMPTY_BYTE_ARRAY
+import okhttp3.internal.OkHttpInternalApi
 import okhttp3.internal.closeQuietly
 import okhttp3.internal.concurrent.Lockable
 import okhttp3.internal.concurrent.TaskRunner
@@ -50,6 +51,7 @@ import okio.ByteString
  * an [IOException] that was triggered by a certain caller can be caught and handled by that caller.
  */
 @Suppress("NAME_SHADOWING")
+@OkHttpInternalApi
 class Http2Connection internal constructor(
   builder: Builder,
 ) : Closeable,
@@ -134,6 +136,13 @@ class Http2Connection internal constructor(
   /** The total number of bytes permitted to be produced according to `WINDOW_UPDATE` frames. */
   var writeBytesMaximum: Long = peerSettings.initialWindowSize.toLong()
     private set
+
+  /**
+   * The total number of bytes that can be written until the window is exhausted. May be negative
+   * if the window has become smaller since the last write.
+   */
+  val writeWindowAvailable: Long
+    get() = writeBytesMaximum - writeBytesTotal
 
   internal val socket: BufferedSocket = builder.socket
   val writer = Http2Writer(socket.sink, client)
@@ -250,9 +259,7 @@ class Http2Connection internal constructor(
         streamId = nextStreamId
         nextStreamId += 2
         stream = Http2Stream(streamId, this, outFinished, inFinished, null)
-        flushHeaders = !out ||
-          writeBytesTotal >= writeBytesMaximum ||
-          stream.writeBytesTotal >= stream.writeBytesMaximum
+        flushHeaders = !out || writeWindowAvailable <= 0L || stream.writeWindowAvailable <= 0L
         if (stream.isOpen) {
           streams[streamId] = stream
         }
@@ -300,41 +307,46 @@ class Http2Connection internal constructor(
     outFinished: Boolean,
     buffer: Buffer?,
     byteCount: Long,
+    flush: Boolean,
   ) {
     // Empty data frames are not flow-controlled.
     if (byteCount == 0L) {
-      writer.data(outFinished, streamId, buffer, 0)
+      writer.data(outFinished, streamId, buffer, 0, flush)
       return
     }
 
     var byteCount = byteCount
+    var flush = flush
     while (byteCount > 0L) {
-      val mustWait = withLock { writeBytesTotal >= writeBytesMaximum && streams.containsKey(streamId) }
-      if (mustWait) writer.flush()
-
       var toWrite: Int
       withLock {
+        var writeWindowAvailable = this.writeWindowAvailable
         try {
-          while (writeBytesTotal >= writeBytesMaximum) {
+          while (writeWindowAvailable <= 0L) {
             // Before blocking, confirm that the stream we're writing is still open. It's possible
             // that the stream has since been closed (such as if this write timed out.)
             if (!streams.containsKey(streamId)) {
               throw IOException("stream closed")
             }
             wait() // Wait until we receive a WINDOW_UPDATE.
+            writeWindowAvailable = this.writeWindowAvailable
           }
-        } catch (e: InterruptedException) {
+        } catch (_: InterruptedException) {
           Thread.currentThread().interrupt() // Retain interrupted status.
           throw InterruptedIOException()
         }
 
-        toWrite = minOf(byteCount, writeBytesMaximum - writeBytesTotal).toInt()
-        toWrite = minOf(toWrite, writer.maxDataLength())
+        toWrite =
+          byteCount
+            .coerceAtMost(writeWindowAvailable)
+            .coerceAtMost(writer.maxDataLength().toLong())
+            .toInt()
+        flush = flush || toWrite.toLong() == writeWindowAvailable
         writeBytesTotal += toWrite.toLong()
       }
 
       byteCount -= toWrite.toLong()
-      writer.data(outFinished && byteCount == 0L, streamId, buffer, toWrite)
+      writer.data(outFinished && byteCount == 0L, streamId, buffer, toWrite, flush)
     }
   }
 
@@ -498,7 +510,6 @@ class Http2Connection internal constructor(
    *
    * @param sendConnectionPreface true to send connection preface frames. This should always be true
    *     except for in tests that don't check for a connection preface.
-   * @param taskRunner the TaskRunner to use, daemon by default.
    */
   @Throws(IOException::class)
   @JvmOverloads

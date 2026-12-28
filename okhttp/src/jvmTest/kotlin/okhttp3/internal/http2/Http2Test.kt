@@ -814,7 +814,7 @@ class Http2Test {
 
   private fun sendDataFrame(data: Buffer): Buffer {
     val out = Buffer()
-    Http2Writer(out, true).dataFrame(expectedStreamId, FLAG_NONE, data, data.size.toInt())
+    Http2Writer(out, true).dataFrame(expectedStreamId, FLAG_NONE, data, data.size.toInt(), false)
     return out
   }
 

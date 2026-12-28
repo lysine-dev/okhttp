@@ -21,6 +21,7 @@ import java.io.InterruptedIOException
 import java.net.SocketTimeoutException
 import java.util.ArrayDeque
 import okhttp3.Headers
+import okhttp3.internal.OkHttpInternalApi
 import okhttp3.internal.concurrent.Lockable
 import okhttp3.internal.concurrent.assertLockNotHeld
 import okhttp3.internal.concurrent.notifyAll
@@ -38,6 +39,7 @@ import okio.Timeout
 
 /** A logical bidirectional stream. */
 @Suppress("NAME_SHADOWING")
+@OkHttpInternalApi
 class Http2Stream internal constructor(
   val id: Int,
   val connection: Http2Connection,
@@ -59,6 +61,13 @@ class Http2Stream internal constructor(
   /** The total number of bytes permitted to be produced by incoming `WINDOW_UPDATE` frame. */
   var writeBytesMaximum: Long = connection.peerSettings.initialWindowSize.toLong()
     internal set
+
+  /**
+   * The total number of bytes that can be written until the window is exhausted. May be negative
+   * if the window has become smaller since the last write.
+   */
+  val writeWindowAvailable: Long
+    get() = writeBytesMaximum - writeBytesTotal
 
   /** Received headers yet to be [taken][takeHeaders]. */
   private val headersQueue = ArrayDeque<Headers>()
@@ -212,7 +221,7 @@ class Http2Stream internal constructor(
     // flow-control window is fully depleted.
     if (!flushHeaders) {
       withLock {
-        flushHeaders = (connection.writeBytesTotal >= connection.writeBytesMaximum)
+        flushHeaders = connection.writeWindowAvailable <= 0L
       }
     }
 
@@ -610,47 +619,31 @@ class Http2Stream internal constructor(
      */
     @Throws(IOException::class)
     private fun emitFrame(outFinishedOnLastFrame: Boolean) {
-      val mustWait =
-        withLock {
-          writeBytesTotal >= writeBytesMaximum &&
-            !finished &&
-            !closed &&
-            errorCode == null
-        }
-      if (mustWait) {
-        writeTimeout.enter()
-        try {
-          connection.flush()
-        } finally {
-          writeTimeout.exitAndThrowIfTimedOut()
-        }
-      }
-
       val toWrite: Long
       val outFinished: Boolean
+      var flush = false
       withLock {
         writeTimeout.enter()
+        var writeWindowAvailable = this@Http2Stream.writeWindowAvailable
         try {
-          while (writeBytesTotal >= writeBytesMaximum &&
-            !finished &&
-            !closed &&
-            errorCode == null
-          ) {
+          while (writeWindowAvailable <= 0L && !finished && !closed && errorCode == null) {
             waitForIo() // Wait until we receive a WINDOW_UPDATE for this stream.
+            writeWindowAvailable = this@Http2Stream.writeWindowAvailable
           }
         } finally {
           writeTimeout.exitAndThrowIfTimedOut()
         }
 
         checkOutNotClosed() // Kick out if the stream was reset or closed while waiting.
-        toWrite = minOf(writeBytesMaximum - writeBytesTotal, sendBuffer.size)
+        toWrite = sendBuffer.size.coerceAtMost(writeWindowAvailable)
+        flush = toWrite == writeWindowAvailable
         writeBytesTotal += toWrite
         outFinished = outFinishedOnLastFrame && toWrite == sendBuffer.size
       }
 
       writeTimeout.enter()
       try {
-        connection.writeData(id, outFinished, sendBuffer, toWrite)
+        connection.writeData(id, outFinished, sendBuffer, toWrite, flush)
       } finally {
         writeTimeout.exitAndThrowIfTimedOut()
       }
@@ -702,7 +695,7 @@ class Http2Stream internal constructor(
           }
 
           outFinished -> {
-            connection.writeData(id, true, null, 0L)
+            connection.writeData(id, true, null, 0L, false)
           }
         }
       }
