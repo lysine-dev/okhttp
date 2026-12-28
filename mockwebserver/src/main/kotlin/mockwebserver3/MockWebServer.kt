@@ -384,7 +384,7 @@ public class MockWebServer : Closeable {
           socket = MockWebServerSocket(socket),
         )
         socket.close()
-        return
+        continue
       }
 
       val socketHandler =
