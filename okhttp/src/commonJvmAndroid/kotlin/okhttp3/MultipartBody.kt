@@ -360,7 +360,7 @@ class MultipartBody internal constructor(
     private val COLONSPACE = byteArrayOf(':'.code.toByte(), ' '.code.toByte())
     private val CRLF = byteArrayOf('\r'.code.toByte(), '\n'.code.toByte())
     private val DASHDASH = byteArrayOf('-'.code.toByte(), '-'.code.toByte())
-    private val BOUNDARY_PATTERN = Regex("""[A-Za-z0-9-!#\\$%&'*+.^_`{|}~]+""")
+    private val BOUNDARY_PATTERN = Regex("""[A-Za-z0-9-!#$%&'*+.^_`{|}~]+""")
 
     /**
      * Appends a quoted-string to a StringBuilder.

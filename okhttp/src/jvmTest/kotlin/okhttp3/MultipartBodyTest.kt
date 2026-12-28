@@ -16,6 +16,7 @@
 package okhttp3
 
 import assertk.assertThat
+import assertk.assertions.hasMessage
 import assertk.assertions.isEqualTo
 import java.io.IOException
 import java.nio.charset.StandardCharsets
@@ -106,12 +107,13 @@ class MultipartBodyTest {
   }
 
   @Test
-  fun boundaryWithNonTokenCharacterIsRejected() {
-    val expected =
-      assertFailsWith<IllegalArgumentException> {
-        MultipartBody.Builder("abc:def")
-      }
-    assertThat(expected.message).isEqualTo("invalid boundary: abc:def")
+  fun boundaryWithNonTokenCharactersAreRejected() {
+    assertThat(assertFailsWith<IllegalArgumentException> { MultipartBody.Builder("abc:def") })
+      .hasMessage("invalid boundary: abc:def")
+    assertThat(assertFailsWith<IllegalArgumentException> { MultipartBody.Builder("abc\\def") })
+      .hasMessage("invalid boundary: abc\\def")
+    assertThat(assertFailsWith<IllegalArgumentException> { MultipartBody.Builder("abc?def") })
+      .hasMessage("invalid boundary: abc?def")
   }
 
   @Test
@@ -122,6 +124,30 @@ class MultipartBodyTest {
       }
     assertThat(expected.message)
       .isEqualTo("invalid boundary: a\"; charset=\"evil")
+  }
+
+  @Test
+  fun boundaryWithPermittedCharactersIsAccepted() {
+    val body =
+      MultipartBody
+        .Builder("AZaz09-!#$%&'*+.^_`{|}~")
+        .addPart("Hello, World!".toRequestBody(null))
+        .build()
+    assertThat(body.contentType().toString())
+      .isEqualTo("multipart/mixed; boundary=AZaz09-!#$%&'*+.^_`{|}~")
+    val encodedBody =
+      Buffer()
+        .apply { body.writeTo(this) }
+        .readUtf8()
+    assertThat(encodedBody).isEqualTo(
+      """
+      |--AZaz09-!#$%&'*+.^_`{|}~
+      |
+      |Hello, World!
+      |--AZaz09-!#$%&'*+.^_`{|}~--
+      |
+      """.trimMargin().replace("\n", "\r\n"),
+    )
   }
 
   @Test
