@@ -384,9 +384,21 @@ public class MockWebServer : Closeable {
           socket = MockWebServerSocket(socket),
         )
         socket.close()
-      } else {
-        serveConnection(nextConnectionIndex++, socket, peek)
+        return
       }
+
+      val socketHandler =
+        SocketHandler(
+          connectionIndex = nextConnectionIndex++,
+          raw = socket,
+          firstExchangePeek = peek,
+        )
+      openSocketHandlers += socketHandler
+      taskRunner.newQueue().execute(
+        name = "MockWebServer ${socket.remoteSocketAddress}",
+        cancelable = false,
+        block = socketHandler::run,
+      )
     }
   }
 
@@ -409,30 +421,6 @@ public class MockWebServer : Closeable {
     taskRunnerBackend.shutdown()
   }
 
-  private fun serveConnection(
-    connectionIndex: Int,
-    raw: Socket,
-    firstExchangePeek: MockResponse,
-  ) {
-    taskRunner.newQueue().execute("MockWebServer ${raw.remoteSocketAddress}", cancelable = false) {
-      var closeSocketHandler = true
-      val socketHandler = SocketHandler(connectionIndex, raw, firstExchangePeek)
-      openSocketHandlers += socketHandler
-      try {
-        closeSocketHandler = socketHandler.handle()
-      } catch (e: IOException) {
-        logger.fine("$this connection from ${raw.inetAddress} failed: $e")
-      } catch (e: Exception) {
-        logger.log(Level.SEVERE, "$this connection from ${raw.inetAddress} crashed", e)
-      } finally {
-        if (closeSocketHandler) {
-          socketHandler.closeQuietly()
-          openSocketHandlers -= socketHandler
-        }
-      }
-    }
-  }
-
   internal inner class SocketHandler(
     private val connectionIndex: Int,
     private val raw: Socket,
@@ -442,14 +430,29 @@ public class MockWebServer : Closeable {
 
     @Volatile private var closeable: Closeable = raw
 
+    fun run() {
+      var closeSocketHandler = true
+      try {
+        closeSocketHandler = handle()
+      } catch (e: IOException) {
+        logger.fine("$this failed: $e")
+      } catch (e: Exception) {
+        logger.log(Level.SEVERE, "$this crashed", e)
+      } finally {
+        if (closeSocketHandler) {
+          closeQuietly()
+          openSocketHandlers -= this
+        }
+      }
+    }
+
     /**
      * Sets up HTTP service on the socket. If the socket negotiates an HTTP/2 connection, this may
      * continue to serve HTTP/2 on the socket as this function returns.
      *
      * @return true if the socket is no longer needed and should be closed by the caller.
      */
-    @Throws(Exception::class)
-    fun handle(): Boolean {
+    private fun handle(): Boolean {
       if (processTunnelRequests()) return true
 
       val protocol: Protocol
@@ -545,9 +548,7 @@ public class MockWebServer : Closeable {
       }
 
       if (nextExchangeIndex == 0) {
-        logger.warning(
-          "${this@MockWebServer} connection from ${raw.inetAddress} didn't make a request",
-        )
+        logger.warning("$this didn't make a request")
       }
 
       return true
@@ -622,9 +623,7 @@ public class MockWebServer : Closeable {
         }
 
         if (logger.isLoggable(Level.FINE)) {
-          logger.fine(
-            "${this@MockWebServer} received request: $request and responded: $response",
-          )
+          logger.fine("$this received request: $request and responded: $response")
         }
 
         // See warnings associated with these socket policies in SocketPolicy.
@@ -643,6 +642,8 @@ public class MockWebServer : Closeable {
     override fun close() {
       closeable.close()
     }
+
+    override fun toString() = "MockWebServer{client=${raw.inetAddress}}"
   }
 
   @Throws(Exception::class)
