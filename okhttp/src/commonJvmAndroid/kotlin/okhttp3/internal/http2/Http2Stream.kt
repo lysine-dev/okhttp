@@ -523,7 +523,9 @@ class Http2Stream internal constructor(
       if (paddingLength > 0L) {
         withLock {
           readBytes.update(total = paddingLength)
-          acknowledgeBytesRead()
+          if (!closed && errorCode == null) {
+            acknowledgeBytesRead()
+          }
         }
       }
 
