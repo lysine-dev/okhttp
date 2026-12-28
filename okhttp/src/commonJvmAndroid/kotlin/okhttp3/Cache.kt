@@ -13,6 +13,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+@file:OptIn(OkHttpInternalApi::class)
+
 package okhttp3
 
 import java.io.Closeable
@@ -26,6 +28,7 @@ import java.security.cert.CertificateFactory
 import java.util.TreeSet
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.internal.OkHttpInternalApi
 import okhttp3.internal.cache.CacheRequest
 import okhttp3.internal.cache.CacheStrategy
 import okhttp3.internal.cache.DiskLruCache
@@ -263,7 +266,8 @@ class Cache internal constructor(
     val snapshot = (cached.body as CacheResponseBody).snapshot
     var editor: DiskLruCache.Editor? = null
     try {
-      editor = snapshot.editMetadata() ?: return // editMetadata() returns null if snapshot is not current.
+      editor = snapshot.editMetadata()
+        ?: return // editMetadata() returns null if snapshot is not current.
       entry.writeTo(editor)
       editor.commit()
     } catch (_: IOException) {

@@ -19,7 +19,7 @@ import java.io.Closeable
 import java.io.EOFException
 import java.io.Flushable
 import java.io.IOException
-import okhttp3.internal.cache.DiskLruCache.Editor
+import okhttp3.internal.OkHttpInternalApi
 import okhttp3.internal.closeQuietly
 import okhttp3.internal.concurrent.Lockable
 import okhttp3.internal.concurrent.Task
@@ -85,6 +85,7 @@ import okio.buffer
  * @param valueCount the number of values per cache entry. Must be positive.
  * @param maxSize the maximum number of bytes this cache should use to store.
  */
+@OkHttpInternalApi
 class DiskLruCache(
   fileSystem: FileSystem,
   /** Returns the directory where this cache stores its data. */
@@ -475,18 +476,10 @@ class DiskLruCache(
   /** Returns an editor for the entry named [key], or null if another edit is in progress. */
   @Synchronized
   @Throws(IOException::class)
-  @JvmOverloads
   fun edit(
     key: String,
     expectedSequenceNumber: Long = ANY_SEQUENCE_NUMBER,
-  ): Editor? = edit(key, expectedSequenceNumber, allowSourceLocks = false)
-
-  @Synchronized
-  @Throws(IOException::class)
-  private fun edit(
-    key: String,
-    expectedSequenceNumber: Long,
-    allowSourceLocks: Boolean,
+    allowSourceLocks: Boolean = false,
   ): Editor? {
     initialize()
 
@@ -861,10 +854,19 @@ class DiskLruCache(
      * this snapshot was created or if another edit is in progress.
      */
     @Throws(IOException::class)
-    fun edit(): Editor? = this@DiskLruCache.edit(key, sequenceNumber)
+    fun edit(): Editor? =
+      edit(
+        key = key,
+        expectedSequenceNumber = sequenceNumber,
+      )
 
     @Throws(IOException::class)
-    internal fun editMetadata(): Editor? = this@DiskLruCache.edit(key, sequenceNumber, allowSourceLocks = true)
+    internal fun editMetadata(): Editor? =
+      edit(
+        key = key,
+        expectedSequenceNumber = sequenceNumber,
+        allowSourceLocks = true,
+      )
 
     /** Returns the unbuffered stream with the value for [index]. */
     fun getSource(index: Int): Source = sources[index]
