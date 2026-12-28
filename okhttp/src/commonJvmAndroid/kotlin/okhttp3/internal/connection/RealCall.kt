@@ -213,7 +213,7 @@ class RealCall(
     interceptors += client.interceptors
     interceptors += RetryAndFollowUpInterceptor()
     interceptors += BridgeInterceptor()
-    interceptors += CacheInterceptor()
+    interceptors += CacheInterceptor
     interceptors += ConnectInterceptor
     if (!forWebSocket) {
       interceptors += client.networkInterceptors
