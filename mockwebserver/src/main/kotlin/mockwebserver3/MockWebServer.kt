@@ -537,8 +537,8 @@ public class MockWebServer : Closeable {
             .socket(socket, socket.javaNetSocket.remoteSocketAddress.toString())
             .listener(http2SocketHandler)
             .build()
-        connection.start()
         this.closeable = connection
+        connection.start()
         return false
       } else if (protocol !== Protocol.HTTP_1_1) {
         throw AssertionError()
@@ -634,7 +634,7 @@ public class MockWebServer : Closeable {
         return reuseSocket
       } finally {
         if (response.shutdownServer) {
-          close()
+          this@MockWebServer.close()
         }
       }
     }
