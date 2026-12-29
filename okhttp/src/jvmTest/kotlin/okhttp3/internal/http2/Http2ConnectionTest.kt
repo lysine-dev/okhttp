@@ -2114,6 +2114,7 @@ class Http2ConnectionTest {
 
     // receiving a window update on the connection will unblock new streams.
     connection.readerRunnable.windowUpdate(0, 3)
+    connection.writerQueue.idleLatch().await()
     assertThat(connection.writer.writeBytesTotal)
       .isEqualTo(Settings.DEFAULT_INITIAL_WINDOW_SIZE.toLong())
     assertThat(connection.writer.writeBytesMaximum)

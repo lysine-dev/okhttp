@@ -84,7 +84,7 @@ class Http2Connection internal constructor(
   private val taskRunner = builder.taskRunner
 
   /** Asynchronously writes frames to the outgoing socket. */
-  private val writerQueue = taskRunner.newQueue()
+  val writerQueue = taskRunner.newQueue()
 
   /** Ensures push promise callbacks events are sent in order per stream. */
   private val pushQueue = taskRunner.newQueue()
