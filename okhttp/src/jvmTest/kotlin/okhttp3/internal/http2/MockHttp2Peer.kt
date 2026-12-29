@@ -56,7 +56,7 @@ class MockHttp2Peer : Closeable {
   }
 
   /** Maximum length of an outbound data frame.  */
-  fun maxOutboundDataLength(): Int = writer.maxDataLength()
+  fun maxOutboundDataLength(): Int = writer.maxFrameSize
 
   /** Count of frames sent or received.  */
   fun frameCount(): Int = frameCount

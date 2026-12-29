@@ -17,9 +17,13 @@ package okhttp3.internal.http2
 
 import java.io.Closeable
 import java.io.IOException
+import java.io.InterruptedIOException
 import java.util.logging.Level.FINE
 import java.util.logging.Logger
+import okhttp3.internal.OkHttpInternalApi
 import okhttp3.internal.concurrent.Lockable
+import okhttp3.internal.concurrent.notifyAll
+import okhttp3.internal.concurrent.wait
 import okhttp3.internal.concurrent.withLock
 import okhttp3.internal.format
 import okhttp3.internal.http2.Http2.CONNECTION_PREFACE
@@ -45,15 +49,41 @@ import okio.BufferedSink
 
 /** Writes HTTP/2 transport frames. */
 @Suppress("NAME_SHADOWING")
+@OkHttpInternalApi
 class Http2Writer(
   private val sink: BufferedSink,
   private val client: Boolean,
+  windowSize: Int = Settings.DEFAULT_INITIAL_WINDOW_SIZE,
 ) : Closeable,
   Lockable {
   private val hpackBuffer: Buffer = Buffer()
-  private var maxFrameSize: Int = INITIAL_MAX_FRAME_SIZE
+  var maxFrameSize: Int = INITIAL_MAX_FRAME_SIZE
+    private set
   private var closed: Boolean = false
   val hpackWriter: Hpack.Writer = Hpack.Writer(out = hpackBuffer)
+
+  /** The total number of bytes produced by the application. */
+  var writeBytesTotal = 0L
+    private set
+
+  /** The total number of bytes permitted to be produced according to `WINDOW_UPDATE` frames. */
+  var writeBytesMaximum: Long = windowSize.toLong()
+    private set
+
+  /**
+   * The total number of bytes that can be written until the window is exhausted. May be negative
+   * if the window has become smaller since the last write.
+   */
+  val writeWindowAvailable: Long
+    get() = writeBytesMaximum - writeBytesTotal
+
+  /** [delta] will be negative if a settings frame initial window is smaller than the last. */
+  fun addBytesToWriteWindow(delta: Long) {
+    writeBytesMaximum += delta
+    if (delta > 0L) {
+      notifyAll()
+    }
+  }
 
   @Throws(IOException::class)
   fun connectionPreface() {
@@ -152,31 +182,71 @@ class Http2Writer(
     }
   }
 
-  /** The maximum size of bytes that may be sent in a single call to [data]. */
-  fun maxDataLength(): Int = maxFrameSize
-
   /**
-   * `source.length` may be longer than the max length of the variant's data frame. Implementations
-   * must send multiple frames as necessary.
+   * Send a buffer worth of data to the peer.
+   *
+   * Writes are subject to the write window of the stream and the connection. Until there is a
+   * window sufficient to send [byteCount], the call will block.
+   *
+   * Zero [byteCount] writes are not subject to flow control and will not block. The only use case
+   * for zero [byteCount] is closing a flushed output stream.
+   *
+   * [byteCount] may be longer than the max length of the variant's data frame. This will send
+   * multiple frames as necessary.
    *
    * @param source the buffer to draw bytes from. May be null if byteCount is 0.
-   * @param byteCount must be between 0 and the minimum of `source.length` and [maxDataLength].
-   * @param flush true to immediately flush data to the underlying socket. Pass true when the stream
-   *   or connection's flow control window is exhausted after this frame.
+   * @param byteCount must be between 0 and the minimum of `source.size` and [maxFrameSize].
+   * @param flush true to immediately flush data to the underlying socket. Pass true when the
+   *   stream's flow control window is exhausted after this frame.
+   * @param beforeWait invoked immediately before waiting for a flow control window to be refilled.
+   *   Expected to throw if the frame should be abandoned.
    */
   @Throws(IOException::class)
   fun data(
     outFinished: Boolean,
     streamId: Int,
     source: Buffer?,
-    byteCount: Int,
+    byteCount: Long = source?.size ?: 0L,
     flush: Boolean = false,
+    beforeWait: () -> Unit = {},
   ) {
-    withLock {
-      if (closed) throw IOException("closed")
-      var flags = FLAG_NONE
-      if (outFinished) flags = flags or FLAG_END_STREAM
-      dataFrame(streamId, flags, source, byteCount, flush)
+    var byteCount = byteCount
+    try {
+      withLock {
+        do {
+          if (closed) throw IOException("closed")
+
+          // If the write window is exhausted, wait until we receive a WINDOW_UPDATE.
+          val writeWindowAvailable = writeWindowAvailable
+          if (writeWindowAvailable <= 0L) {
+            beforeWait()
+            wait()
+            continue
+          }
+
+          val toWrite =
+            byteCount
+              .coerceAtMost(writeWindowAvailable)
+              .coerceAtMost(maxFrameSize.toLong())
+          writeBytesTotal += toWrite
+
+          byteCount -= toWrite
+          dataFrame(
+            streamId = streamId,
+            flags =
+              when {
+                outFinished && byteCount == 0L -> FLAG_END_STREAM
+                else -> FLAG_NONE
+              },
+            source = source,
+            byteCount = toWrite.toInt(),
+            flush = flush || toWrite == writeWindowAvailable,
+          )
+        } while (byteCount > 0L)
+      }
+    } catch (_: InterruptedException) {
+      Thread.currentThread().interrupt() // Retain interrupted status.
+      throw InterruptedIOException()
     }
   }
 
@@ -184,7 +254,7 @@ class Http2Writer(
   fun dataFrame(
     streamId: Int,
     flags: Int,
-    buffer: Buffer?,
+    source: Buffer?,
     byteCount: Int,
     flush: Boolean,
   ) {
@@ -195,7 +265,7 @@ class Http2Writer(
       flags = flags,
     )
     if (byteCount > 0) {
-      sink.write(buffer!!, byteCount.toLong())
+      sink.write(source!!, byteCount.toLong())
     }
     if (flush) {
       sink.flush()

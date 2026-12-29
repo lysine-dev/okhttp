@@ -221,7 +221,7 @@ class Http2Stream internal constructor(
     // flow-control window is fully depleted.
     if (!flushHeaders) {
       withLock {
-        flushHeaders = connection.writeWindowAvailable <= 0L
+        flushHeaders = connection.writer.writeWindowAvailable <= 0L
       }
     }
 
