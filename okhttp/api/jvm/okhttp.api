@@ -50,6 +50,7 @@ public final class okhttp3/Cache : java/io/Closeable, java/io/Flushable {
 	public fun flush ()V
 	public final fun hitCount ()I
 	public final fun initialize ()V
+	public static final fun interceptor ()Lokhttp3/Interceptor;
 	public final fun isClosed ()Z
 	public static final fun key (Lokhttp3/HttpUrl;)Ljava/lang/String;
 	public final fun maxSize ()J
@@ -63,6 +64,7 @@ public final class okhttp3/Cache : java/io/Closeable, java/io/Flushable {
 
 public final class okhttp3/Cache$Companion {
 	public final fun hasVaryAll (Lokhttp3/Response;)Z
+	public final fun interceptor ()Lokhttp3/Interceptor;
 	public final fun key (Lokhttp3/HttpUrl;)Ljava/lang/String;
 	public final fun varyHeaders (Lokhttp3/Response;)Lokhttp3/Headers;
 	public final fun varyMatches (Lokhttp3/Response;Lokhttp3/Headers;Lokhttp3/Request;)Z
@@ -116,10 +118,6 @@ public final class okhttp3/CacheControl$Builder {
 
 public final class okhttp3/CacheControl$Companion {
 	public final fun parse (Lokhttp3/Headers;)Lokhttp3/CacheControl;
-}
-
-public final class okhttp3/CacheInterceptorKt {
-	public static final fun cacheInterceptor ()Lokhttp3/Interceptor;
 }
 
 public abstract interface class okhttp3/Call : java/lang/Cloneable {

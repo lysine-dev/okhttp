@@ -4188,7 +4188,7 @@ CLEAN $urlKey ${entryMetadata.length} ${entryBody.length}
     client =
       client
         .newBuilder()
-        .addInterceptor(cacheInterceptor())
+        .addInterceptor(Cache.interceptor)
         .addInterceptor { chain ->
           calls++
           Response

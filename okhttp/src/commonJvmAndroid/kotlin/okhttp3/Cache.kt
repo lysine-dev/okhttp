@@ -837,5 +837,17 @@ class Cache internal constructor(
       }
       return result.build()
     }
+
+    /**
+     * Returns the [Interceptor] that serves requests from, and writes responses to,
+     * [Interceptor.Chain.cache].
+     *
+     * This interceptor is automatically installed, so most callers shouldn't use this. It exists
+     * for callers that use OkHttp's API but not its networking implementation.
+     */
+    @JvmStatic
+    @get:JvmName("interceptor")
+    val interceptor: Interceptor
+      get() = okhttp3.internal.cache.CacheInterceptor
   }
 }
