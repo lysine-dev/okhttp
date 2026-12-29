@@ -316,9 +316,9 @@ class Http2Connection internal constructor(
     }
 
     var byteCount = byteCount
-    var flush = flush
     while (byteCount > 0L) {
       var toWrite: Int
+      var flush = flush
       withLock {
         var writeWindowAvailable = this.writeWindowAvailable
         try {
