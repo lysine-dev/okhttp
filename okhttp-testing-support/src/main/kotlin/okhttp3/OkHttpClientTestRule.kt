@@ -72,28 +72,30 @@ class OkHttpClientTestRule :
   private val framesLogHandler = TestLogHandler(Logger.getLogger(Http2::class.java.name))
   var recordFrames by framesLogHandler::enabled
 
-  private val sslDebugLogHandler = TestLogHandler(
-    logger = Logger.getLogger("javax.net.ssl"),
-    excludeFilter = Regex(
-      buildString {
-        append("^(?:")
-        append(
-          listOf(
-            "Inaccessible trust store",
-            "trustStore is",
-            "Reload the trust store",
-            "Reload trust certs",
-            "Reloaded",
-            "adding as trusted certificates",
-            "Ignore disabled cipher suite",
-            "Ignore unsupported cipher suite",
-          ).joinToString(separator = "|"),
-        )
-        append(").*")
-      },
-    ),
-    logFirstParameter = true,
-  )
+  private val sslDebugLogHandler =
+    TestLogHandler(
+      logger = Logger.getLogger("javax.net.ssl"),
+      excludeFilter =
+        Regex(
+          buildString {
+            append("^(?:")
+            append(
+              listOf(
+                "Inaccessible trust store",
+                "trustStore is",
+                "Reload the trust store",
+                "Reload trust certs",
+                "Reloaded",
+                "adding as trusted certificates",
+                "Ignore disabled cipher suite",
+                "Ignore unsupported cipher suite",
+              ).joinToString(separator = "|"),
+            )
+            append(").*")
+          },
+        ),
+      logFirstParameter = true,
+    )
   var recordSslDebug by sslDebugLogHandler::enabled
 
   fun wrap(eventListener: EventListener) =
