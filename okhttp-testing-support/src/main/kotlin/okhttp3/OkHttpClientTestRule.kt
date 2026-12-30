@@ -29,7 +29,6 @@ import java.util.logging.Level
 import java.util.logging.LogManager
 import java.util.logging.LogRecord
 import java.util.logging.Logger
-import okhttp3.OkHttpClientTestRule.Companion.plus
 import okhttp3.internal.buildConnectionPool
 import okhttp3.internal.concurrent.TaskRunner
 import okhttp3.internal.concurrent.withLock
@@ -281,10 +280,11 @@ class OkHttpClientTestRule :
 
   @SuppressLint("NewApi")
   override fun afterEach(context: ExtensionContext) {
-    val failure = context.executionException.orElseGet { null }
+    var result: Throwable? = context.executionException.orElseGet { null }
 
+    val uncaughtException = this.uncaughtException
     if (uncaughtException != null) {
-      throw failure + AssertionError("uncaught exception thrown during test", uncaughtException)
+      result += AssertionError("uncaught exception thrown during test", uncaughtException)
     }
 
     if (context.isFlaky()) {
@@ -293,7 +293,6 @@ class OkHttpClientTestRule :
 
     LogManager.getLogManager().reset()
 
-    var result: Throwable? = failure
     Thread.setDefaultUncaughtExceptionHandler(defaultUncaughtExceptionHandler)
     try {
       ensureAllConnectionsReleased()
