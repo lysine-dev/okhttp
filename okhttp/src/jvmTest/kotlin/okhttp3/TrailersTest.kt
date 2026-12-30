@@ -22,9 +22,7 @@ import assertk.assertions.isIn
 import assertk.assertions.isLessThan
 import assertk.assertions.isNull
 import assertk.assertions.isTrue
-import java.io.FilterInputStream
 import java.lang.Thread.sleep
-import java.net.Socket
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import kotlin.test.assertFailsWith
@@ -41,8 +39,6 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okhttp3.internal.http.ExchangeCodec.Companion.DISCARD_STREAM_TIMEOUT_MILLIS
 import okhttp3.internal.http2.Http2Connection.Companion.OKHTTP_CLIENT_WINDOW_SIZE
-import okhttp3.sockets.DelegatingSocketFactory
-import okhttp3.testing.Flaky
 import okhttp3.testing.PlatformRule
 import okio.BufferedSource
 import okio.IOException
@@ -63,7 +59,7 @@ open class TrailersTest {
   val platform = PlatformRule()
 
   @RegisterExtension
-  val clientTestRule = OkHttpClientTestRule().apply { recordFrames = true }
+  val clientTestRule = OkHttpClientTestRule()
 
   @StartStop
   private val server = MockWebServer()
@@ -246,33 +242,9 @@ open class TrailersTest {
     disconnectBeforeTrailers(Protocol.HTTP_1_1)
   }
 
-  @Flaky
   @Test
   fun disconnectBeforeTrailersHttp2() {
-    client =
-      client
-        .newBuilder()
-        .socketFactory(DelayedReadSocketFactory)
-        .build()
-
     disconnectBeforeTrailers(Protocol.HTTP_2)
-  }
-
-  private object DelayedReadSocketFactory : DelegatingSocketFactory(getDefault()) {
-    override fun createSocket() =
-      object : Socket() {
-        override fun getInputStream() =
-          object : FilterInputStream(super.inputStream) {
-            override fun read(
-              b: ByteArray,
-              off: Int,
-              len: Int,
-            ): Int {
-              sleep(100)
-              return super.read(b, off, len)
-            }
-          }
-      }
   }
 
   /** Confirm we can get an [IOException] reading trailers. */
