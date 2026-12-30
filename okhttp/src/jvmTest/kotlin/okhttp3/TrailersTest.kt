@@ -15,19 +15,16 @@
  */
 package okhttp3
 
-import assertk.assertFailure
 import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isGreaterThan
 import assertk.assertions.isIn
-import assertk.assertions.isInstanceOf
 import assertk.assertions.isLessThan
 import assertk.assertions.isNull
 import assertk.assertions.isTrue
 import java.io.FilterInputStream
 import java.lang.Thread.sleep
 import java.net.Socket
-import java.net.SocketException
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import kotlin.test.assertFailsWith
@@ -258,10 +255,7 @@ open class TrailersTest {
         .socketFactory(DelayedReadSocketFactory)
         .build()
 
-    // FIXME: This shouldn't throw
-    assertFailure {
-      disconnectBeforeTrailers(Protocol.HTTP_2)
-    }.isInstanceOf<SocketException>()
+    disconnectBeforeTrailers(Protocol.HTTP_2)
   }
 
   private object DelayedReadSocketFactory : DelegatingSocketFactory(getDefault()) {
