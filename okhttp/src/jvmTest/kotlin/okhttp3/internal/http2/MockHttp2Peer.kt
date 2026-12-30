@@ -26,6 +26,8 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.logging.Logger
 import okhttp3.TestUtil.threadFactory
 import okhttp3.internal.closeQuietly
+import okhttp3.internal.http2.Http2Connection.Companion.OKHTTP_CLIENT_WINDOW_SIZE
+import okhttp3.internal.http2.Settings.Companion.DEFAULT_INITIAL_WINDOW_SIZE
 import okio.Buffer
 import okio.BufferedSource
 import okio.ByteString
@@ -37,7 +39,7 @@ class MockHttp2Peer : Closeable {
   private var frameCount = 0
   private var client = false
   private val bytesOut = Buffer()
-  private var writer = Http2Writer(bytesOut, client)
+  private var writer = Http2Writer(bytesOut, client, OKHTTP_CLIENT_WINDOW_SIZE)
   private val outFrames: MutableList<OutFrame> = ArrayList()
   private val inFrames: BlockingQueue<InFrame> = LinkedBlockingQueue()
   private var port = 0
@@ -48,7 +50,7 @@ class MockHttp2Peer : Closeable {
   fun setClient(client: Boolean) {
     if (this.client == client) return
     this.client = client
-    writer = Http2Writer(bytesOut, client)
+    writer = Http2Writer(bytesOut, client, DEFAULT_INITIAL_WINDOW_SIZE)
   }
 
   fun acceptFrame() {
@@ -56,7 +58,7 @@ class MockHttp2Peer : Closeable {
   }
 
   /** Maximum length of an outbound data frame.  */
-  fun maxOutboundDataLength(): Int = writer.maxDataLength()
+  fun maxOutboundDataLength(): Int = writer.maxFrameSize
 
   /** Count of frames sent or received.  */
   fun frameCount(): Int = frameCount

@@ -146,7 +146,7 @@ class Http2ConnectionTest {
 
     // verify the peer's settings were read and applied.
     assertThat(connection.peerSettings.getMaxFrameSize(-1)).isEqualTo(newMaxFrameSize)
-    assertThat(connection.writer.maxDataLength()).isEqualTo(newMaxFrameSize)
+    assertThat(connection.writer.maxFrameSize).isEqualTo(newMaxFrameSize)
   }
 
   /**
@@ -1543,10 +1543,10 @@ class Http2ConnectionTest {
     peer.acceptFrame() // ACK
     peer.acceptFrame() // SYN_STREAM
     peer.sendFrame().headers(false, 3, headerEntries("b", "banana"))
-    peer.sendFrame().data(false, 3, Buffer().write(ByteArray(dataLength)), dataLength)
-    peer.sendFrame().data(false, 3, Buffer().write(ByteArray(dataLength)), dataLength)
-    peer.sendFrame().data(false, 3, Buffer().write(ByteArray(dataLength)), dataLength)
-    peer.sendFrame().data(false, 3, Buffer().write(ByteArray(dataLength)), dataLength)
+    peer.sendFrame().data(false, 3, Buffer().write(ByteArray(dataLength)))
+    peer.sendFrame().data(false, 3, Buffer().write(ByteArray(dataLength)))
+    peer.sendFrame().data(false, 3, Buffer().write(ByteArray(dataLength)))
+    peer.sendFrame().data(false, 3, Buffer().write(ByteArray(dataLength)))
     peer.sendFrame().data(false, 3, Buffer().write(ByteArray(1)), 1)
     peer.sendFrame().ping(false, 2, 0) // Ping just to make sure the stream was fastforwarded.
     peer.acceptFrame() // PING
@@ -2103,9 +2103,9 @@ class Http2ConnectionTest {
     out1.flush()
 
     // Check that we've filled the window for both the stream and also the connection.
-    assertThat(connection.writeBytesTotal)
+    assertThat(connection.writer.writeBytesTotal)
       .isEqualTo(Settings.DEFAULT_INITIAL_WINDOW_SIZE.toLong())
-    assertThat(connection.writeBytesMaximum)
+    assertThat(connection.writer.writeBytesMaximum)
       .isEqualTo(Settings.DEFAULT_INITIAL_WINDOW_SIZE.toLong())
     assertThat(stream1.writeBytesTotal)
       .isEqualTo(Settings.DEFAULT_INITIAL_WINDOW_SIZE.toLong())
@@ -2114,9 +2114,10 @@ class Http2ConnectionTest {
 
     // receiving a window update on the connection will unblock new streams.
     connection.readerRunnable.windowUpdate(0, 3)
-    assertThat(connection.writeBytesTotal)
+    connection.writerQueue.idleLatch().await()
+    assertThat(connection.writer.writeBytesTotal)
       .isEqualTo(Settings.DEFAULT_INITIAL_WINDOW_SIZE.toLong())
-    assertThat(connection.writeBytesMaximum)
+    assertThat(connection.writer.writeBytesMaximum)
       .isEqualTo((Settings.DEFAULT_INITIAL_WINDOW_SIZE + 3).toLong())
     assertThat(stream1.writeBytesTotal)
       .isEqualTo(Settings.DEFAULT_INITIAL_WINDOW_SIZE.toLong())
@@ -2128,9 +2129,9 @@ class Http2ConnectionTest {
     val out2 = stream2.sink.buffer()
     out2.writeUtf8("foo")
     out2.flush()
-    assertThat(connection.writeBytesTotal)
+    assertThat(connection.writer.writeBytesTotal)
       .isEqualTo((Settings.DEFAULT_INITIAL_WINDOW_SIZE + 3).toLong())
-    assertThat(connection.writeBytesMaximum)
+    assertThat(connection.writer.writeBytesMaximum)
       .isEqualTo((Settings.DEFAULT_INITIAL_WINDOW_SIZE + 3).toLong())
     assertThat(stream1.writeBytesTotal)
       .isEqualTo(Settings.DEFAULT_INITIAL_WINDOW_SIZE.toLong())

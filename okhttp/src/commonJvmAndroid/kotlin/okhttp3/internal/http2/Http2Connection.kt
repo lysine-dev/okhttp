@@ -19,7 +19,6 @@ package okhttp3.internal.http2
 
 import java.io.Closeable
 import java.io.IOException
-import java.io.InterruptedIOException
 import java.util.concurrent.TimeUnit
 import okhttp3.Headers
 import okhttp3.internal.EMPTY_BYTE_ARRAY
@@ -53,6 +52,7 @@ import okio.ByteString
  * an [IOException] that was triggered by a certain caller can be caught and handled by that caller.
  */
 @Suppress("NAME_SHADOWING")
+@OkHttpInternalApi
 class Http2Connection internal constructor(
   builder: Builder,
 ) : Closeable,
@@ -86,7 +86,7 @@ class Http2Connection internal constructor(
   private val taskRunner = builder.taskRunner
 
   /** Asynchronously writes frames to the outgoing socket. */
-  private val writerQueue = taskRunner.newQueue()
+  val writerQueue = taskRunner.newQueue()
 
   /** Ensures push promise callbacks events are sent in order per stream. */
   private val pushQueue = taskRunner.newQueue()
@@ -130,16 +130,13 @@ class Http2Connection internal constructor(
   /** The bytes consumed and acknowledged by the application. */
   val readBytes: WindowCounter = WindowCounter(streamId = 0)
 
-  /** The total number of bytes produced by the application. */
-  var writeBytesTotal = 0L
-    private set
-
-  /** The total number of bytes permitted to be produced according to `WINDOW_UPDATE` frames. */
-  var writeBytesMaximum: Long = peerSettings.initialWindowSize.toLong()
-    private set
-
   internal val socket: BufferedSocket = builder.socket
-  val writer = Http2Writer(socket.sink, client)
+  val writer =
+    Http2Writer(
+      sink = socket.sink,
+      client = client,
+      windowSize = peerSettings.initialWindowSize,
+    )
 
   // Visible for testing
   val readerRunnable = ReaderRunnable(Http2Reader(socket.source, client))
@@ -254,8 +251,8 @@ class Http2Connection internal constructor(
         nextStreamId += 2
         stream = Http2Stream(streamId, this, outFinished, inFinished, null)
         flushHeaders = !out ||
-          writeBytesTotal >= writeBytesMaximum ||
-          stream.writeBytesTotal >= stream.writeBytesMaximum
+          writer.writeWindowAvailable <= 0L ||
+          stream.writeWindowAvailable <= 0L
         if (stream.isOpen) {
           streams[streamId] = stream
         }
@@ -285,59 +282,28 @@ class Http2Connection internal constructor(
     writer.headers(outFinished, streamId, alternating)
   }
 
-  /**
-   * Callers of this method are not thread safe, and sometimes on application threads. Most often,
-   * this method will be called to send a buffer worth of data to the peer.
-   *
-   * Writes are subject to the write window of the stream and the connection. Until there is a
-   * window sufficient to send [byteCount], the caller will block. For example, a user of
-   * `HttpURLConnection` who flushes more bytes to the output stream than the connection's write
-   * window will block.
-   *
-   * Zero [byteCount] writes are not subject to flow control and will not block. The only use case
-   * for zero [byteCount] is closing a flushed output stream.
-   */
   @Throws(IOException::class)
   fun writeData(
     streamId: Int,
     outFinished: Boolean,
     buffer: Buffer?,
     byteCount: Long,
+    flush: Boolean,
   ) {
-    // Empty data frames are not flow-controlled.
-    if (byteCount == 0L) {
-      writer.data(outFinished, streamId, buffer, 0)
-      return
-    }
-
-    var byteCount = byteCount
-    while (byteCount > 0L) {
-      val mustWait = withLock { writeBytesTotal >= writeBytesMaximum && streams.containsKey(streamId) }
-      if (mustWait) writer.flush()
-
-      var toWrite: Int
+    writer.data(
+      streamId = streamId,
+      outFinished = outFinished,
+      source = buffer,
+      byteCount = byteCount,
+      flush = flush,
+    ) {
+      // Before blocking, confirm that the stream we're writing is still open. It's possible
+      // that the stream has since been closed (such as if this write timed out.)
       withLock {
-        try {
-          while (writeBytesTotal >= writeBytesMaximum) {
-            // Before blocking, confirm that the stream we're writing is still open. It's possible
-            // that the stream has since been closed (such as if this write timed out.)
-            if (!streams.containsKey(streamId)) {
-              throw IOException("stream closed")
-            }
-            wait() // Wait until we receive a WINDOW_UPDATE.
-          }
-        } catch (e: InterruptedException) {
-          Thread.currentThread().interrupt() // Retain interrupted status.
-          throw InterruptedIOException()
+        if (!streams.containsKey(streamId)) {
+          throw IOException("stream closed")
         }
-
-        toWrite = minOf(byteCount, writeBytesMaximum - writeBytesTotal).toInt()
-        toWrite = minOf(toWrite, writer.maxDataLength())
-        writeBytesTotal += toWrite.toLong()
       }
-
-      byteCount -= toWrite.toLong()
-      writer.data(outFinished && byteCount == 0L, streamId, buffer, toWrite)
     }
   }
 
@@ -366,7 +332,7 @@ class Http2Connection internal constructor(
     streamId: Int,
     unacknowledgedBytesRead: Long,
   ) {
-    writerQueue.execute("$connectionName[$streamId] windowUpdate") {
+    writerQueue.execute("$connectionName[$streamId] write windowUpdate") {
       try {
         writer.windowUpdate(streamId, unacknowledgedBytesRead)
       } catch (e: IOException) {
@@ -501,7 +467,6 @@ class Http2Connection internal constructor(
    *
    * @param sendConnectionPreface true to send connection preface frames. This should always be true
    *     except for in tests that don't check for a connection preface.
-   * @param taskRunner the TaskRunner to use, daemon by default.
    */
   @Throws(IOException::class)
   @JvmOverloads
@@ -874,9 +839,10 @@ class Http2Connection internal constructor(
       windowSizeIncrement: Long,
     ) {
       if (streamId == 0) {
-        withLock {
-          writeBytesMaximum += windowSizeIncrement
-          notifyAll()
+        writerQueue.execute("$connectionName read windowUpdate") {
+          writer.withLock {
+            writer.addBytesToWriteWindow(windowSizeIncrement)
+          }
         }
       } else {
         val stream = getStream(streamId)

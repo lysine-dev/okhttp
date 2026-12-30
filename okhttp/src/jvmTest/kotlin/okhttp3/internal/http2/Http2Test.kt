@@ -760,7 +760,7 @@ class Http2Test {
     val newMaxFrameSize = 16777215
     val writer = Http2Writer(Buffer(), true)
     writer.applyAndAckSettings(Settings().set(Settings.MAX_FRAME_SIZE, newMaxFrameSize))
-    assertThat(writer.maxDataLength()).isEqualTo(newMaxFrameSize)
+    assertThat(writer.maxFrameSize).isEqualTo(newMaxFrameSize)
     writer.frameHeader(0, newMaxFrameSize, Http2.TYPE_DATA, FLAG_NONE)
   }
 
@@ -821,7 +821,7 @@ class Http2Test {
 
   private fun sendDataFrame(data: Buffer): Buffer {
     val out = Buffer()
-    Http2Writer(out, true).dataFrame(expectedStreamId, FLAG_NONE, data, data.size.toInt())
+    Http2Writer(out, true).dataFrame(expectedStreamId, FLAG_NONE, data, data.size.toInt(), false)
     return out
   }
 
