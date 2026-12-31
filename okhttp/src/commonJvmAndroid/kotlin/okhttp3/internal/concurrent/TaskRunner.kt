@@ -16,13 +16,13 @@
 package okhttp3.internal.concurrent
 
 import java.util.concurrent.BlockingQueue
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.SynchronousQueue
 import java.util.concurrent.ThreadFactory
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.logging.Logger
 import okhttp3.internal.addIfAbsent
-import okhttp3.internal.concurrent.TaskRunner.Companion.INSTANCE
 import okhttp3.internal.okHttpName
 import okhttp3.internal.threadFactory
 
@@ -253,7 +253,13 @@ class TaskRunner(
     if (executeCallCount > runCallCount) return // A thread is still starting.
 
     executeCallCount++
-    backend.execute(this@TaskRunner, runnable)
+    try {
+      backend.execute(this@TaskRunner, runnable)
+    } catch (e: RejectedExecutionException) {
+      // If starting a thread fails, we're severely degraded. Attempt to aid recovery.
+      executeCallCount--
+      throw e
+    }
   }
 
   fun newQueue(): TaskQueue {
