@@ -26,6 +26,7 @@ import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.junit5.StartStop
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Interceptor
 import okhttp3.MediaType
 import okhttp3.MediaType.Companion.toMediaType
@@ -1069,6 +1070,21 @@ class HttpLoggingInterceptorTest {
       .assertLogEqual("--> GET $redactedUrl http/1.1")
       .assertLogMatch(Regex("""<-- 200 OK $redactedUrlPattern \(\d+ms, \d+-byte body\)"""))
       .assertNoMoreLogs()
+  }
+
+  @Test
+  fun redactQueryParamsKeepsOtherParametersEncodedAsSent() {
+    val interceptor = HttpLoggingInterceptor(networkLogs)
+    interceptor.redactQueryParams("password")
+
+    val sentUrl =
+      "http://example.com/?email=a%2Bb%40example.com&discount=50%25&q=%2541&password=secret&flag"
+        .toHttpUrl()
+
+    assertThat(interceptor.redactUrl(sentUrl)).isEqualTo(
+      "http://example.com/?email=a%2Bb%40example.com&discount=50%25&q=%2541" +
+        "&password=%E2%96%88%E2%96%88&flag",
+    )
   }
 
   @Test

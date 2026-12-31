@@ -340,9 +340,12 @@ class HttpLoggingInterceptor
         .apply {
           for (i in 0 until url.querySize) {
             val parameterName = url.queryParameterName(i)
-            val newValue = if (parameterName in queryParamsNameToRedact) "██" else url.queryParameterValue(i)
-
-            addEncodedQueryParameter(parameterName, newValue)
+            val newValue =
+              when (parameterName) {
+                in queryParamsNameToRedact -> "██"
+                else -> url.queryParameterValue(i)
+              }
+            addQueryParameter(parameterName, newValue)
           }
         }.toString()
     }
