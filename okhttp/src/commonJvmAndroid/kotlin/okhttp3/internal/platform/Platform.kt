@@ -149,7 +149,7 @@ open class Platform {
     sslSocket: SSLSocket,
     namedGroups: Array<String>,
   ) {
-    // Only proceed on JDK 20+
+    // Bouncy Castle and OpenJSSE extend Platform directly, so share the JDK 20+ API here.
     val majorVersion = majorVersion ?: return
     if (majorVersion < 20) return
 

@@ -110,22 +110,29 @@ class ConscryptTest {
 
   @Test
   fun namedGroupsPostQuantum() {
-    val groupName = negotiatedGroup(NamedGroup.X25519MLKEM768)
+    val groupName = negotiatedGroupName(NamedGroup.X25519MLKEM768)
     assertThat(groupName).isEqualTo("X25519MLKEM768")
   }
 
   /** Conscrypt prefers PQC by default, so negotiating x25519 proves the client groups applied. */
   @Test
   fun namedGroupsClassical() {
-    val groupName = negotiatedGroup(NamedGroup.X25519)
+    val groupName = negotiatedGroupName(NamedGroup.X25519)
     assertThat(groupName).isEqualTo("X25519")
   }
 
   /** Conscrypt accepts the JDK name `secp384r1`, but reports the negotiated group as `P-384`. */
   @Test
   fun namedGroupsJdkNameForNistCurve() {
-    val groupName = negotiatedGroup(NamedGroup.SECP384R1)
+    val groupName = negotiatedGroupName(NamedGroup.SECP384R1)
     assertThat(groupName).isEqualTo("P-384")
+  }
+
+  /** Conscrypt 2.10 rejects an empty list before sending the ClientHello. */
+  @Test
+  fun namedGroupsEmptyFailsHandshake() {
+    val failure = assertFailsWith<SSLHandshakeException> { negotiatedGroupName() }
+    assertThat(failure.message).isEqualTo("No valid known group found in: []")
   }
 
   @Test
@@ -133,12 +140,15 @@ class ConscryptTest {
     server.namedGroups = listOf(NamedGroup.X25519MLKEM768)
 
     assertFailsWith<SSLHandshakeException> {
-      negotiatedGroup(NamedGroup.X25519)
+      negotiatedGroupName(NamedGroup.X25519)
     }
   }
 
-  /** Makes an HTTPS call offering [namedGroups] and returns the key exchange group negotiated. */
-  private fun negotiatedGroup(vararg namedGroups: NamedGroup): String? {
+  /**
+   * Returns Conscrypt's raw group name. It may differ from [NamedGroup.javaName], for example
+   * `P-384` instead of `secp384r1`.
+   */
+  private fun negotiatedGroupName(vararg namedGroups: NamedGroup): String? {
     server.useHttps(handshakeCertificates.sslSocketFactory())
     server.enqueue(MockResponse(body = "abc"))
 

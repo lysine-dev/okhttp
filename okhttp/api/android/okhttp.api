@@ -380,11 +380,11 @@ public final class okhttp3/ConnectionSpec {
 public final class okhttp3/ConnectionSpec$Builder {
 	public fun <init> (Lokhttp3/ConnectionSpec;)V
 	public final fun allEnabledCipherSuites ()Lokhttp3/ConnectionSpec$Builder;
-	public final fun allEnabledNamedGroups ()Lokhttp3/ConnectionSpec$Builder;
 	public final fun allEnabledTlsVersions ()Lokhttp3/ConnectionSpec$Builder;
 	public final fun build ()Lokhttp3/ConnectionSpec;
 	public final fun cipherSuites ([Ljava/lang/String;)Lokhttp3/ConnectionSpec$Builder;
 	public final fun cipherSuites ([Lokhttp3/CipherSuite;)Lokhttp3/ConnectionSpec$Builder;
+	public final fun defaultNamedGroups ()Lokhttp3/ConnectionSpec$Builder;
 	public final fun namedGroups ([Lokhttp3/NamedGroup;)Lokhttp3/ConnectionSpec$Builder;
 	public final fun supportsTlsExtensions (Z)Lokhttp3/ConnectionSpec$Builder;
 	public final fun tlsVersions ([Ljava/lang/String;)Lokhttp3/ConnectionSpec$Builder;

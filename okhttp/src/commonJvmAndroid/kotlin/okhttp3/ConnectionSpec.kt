@@ -18,7 +18,6 @@ package okhttp3
 import java.util.Arrays
 import java.util.Objects
 import javax.net.ssl.SSLSocket
-import okhttp3.ConnectionSpec.Builder
 import okhttp3.internal.concat
 import okhttp3.internal.effectiveCipherSuites
 import okhttp3.internal.hasIntersection
@@ -91,7 +90,7 @@ class ConnectionSpec internal constructor(
   /**
    * Returns the named groups (the TLS 1.3 `supported_groups`, formerly elliptic curves) to offer
    * when negotiating a connection, in preference order. Returns null if the SSL socket's default
-   * named groups should be used.
+   * named groups should be used. An empty list requests that named group negotiation be disabled.
    */
   @get:JvmName("namedGroups")
   val namedGroups: List<NamedGroup>?
@@ -234,7 +233,7 @@ class ConnectionSpec internal constructor(
       "ConnectionSpec(" +
         "cipherSuites=${Objects.toString(cipherSuites, "[all enabled]")}, " +
         "tlsVersions=${Objects.toString(tlsVersions, "[all enabled]")}, " +
-        "namedGroups=${Objects.toString(namedGroups, "[all enabled]")}, " +
+        "namedGroups=${Objects.toString(namedGroups, "[default]")}, " +
         "supportsTlsExtensions=$supportsTlsExtensions)"
     )
   }
@@ -307,7 +306,7 @@ class ConnectionSpec internal constructor(
      * Defer named group (`supported_groups`) selection to the underlying SSL socket. This is the
      * default behavior.
      */
-    fun allEnabledNamedGroups() =
+    fun defaultNamedGroups() =
       apply {
         require(tls) { "no named groups for cleartext connections" }
         this.namedGroups = null
@@ -315,7 +314,11 @@ class ConnectionSpec internal constructor(
 
     /**
      * Sets the named groups (TLS 1.3 `supported_groups`) to offer, most preferred first. The server
-     * picks which one to use.
+     * picks which one to use. Use [defaultNamedGroups] to restore the provider defaults.
+     *
+     * Calling this with no arguments requests that the provider disable named group negotiation.
+     * Connections that require named groups may then fail. Conscrypt 2.10 rejects an empty list
+     * at handshake time.
      *
      * Named groups are applied via [javax.net.ssl.SSLParameters.setNamedGroups] on Java 20+ and
      * Android 17+ (API 37), and on Conscrypt 2.6+ sockets. On older platforms the configuration
@@ -324,7 +327,6 @@ class ConnectionSpec internal constructor(
     fun namedGroups(vararg namedGroups: NamedGroup): Builder =
       apply {
         require(tls) { "no named groups for cleartext connections" }
-        require(namedGroups.isNotEmpty()) { "At least one named group is required" }
 
         // Use NamedGroup.forJavaName(...) to request groups not enumerated in NamedGroup.
         this.namedGroups = namedGroups.map { it.javaName }.toTypedArray()

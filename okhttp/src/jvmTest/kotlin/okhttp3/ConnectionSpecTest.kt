@@ -31,6 +31,7 @@ import okhttp3.internal.applyConnectionSpec
 import okhttp3.internal.platform.Platform.Companion.isAndroid
 import okhttp3.testing.PlatformRule
 import okhttp3.testing.PlatformVersion.majorVersion
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
 
@@ -429,7 +430,7 @@ class ConnectionSpecTest {
         .build()
     assertThat(connectionSpec.toString()).isEqualTo(
       "ConnectionSpec(cipherSuites=[all enabled], tlsVersions=[all enabled], " +
-        "namedGroups=[all enabled], supportsTlsExtensions=true)",
+        "namedGroups=[default], supportsTlsExtensions=true)",
     )
   }
 
@@ -443,7 +444,7 @@ class ConnectionSpecTest {
         .build()
     assertThat(connectionSpec.toString()).isEqualTo(
       "ConnectionSpec(cipherSuites=[SSL_RSA_WITH_RC4_128_MD5], tlsVersions=[TLS_1_2], " +
-        "namedGroups=[all enabled], supportsTlsExtensions=true)",
+        "namedGroups=[default], supportsTlsExtensions=true)",
     )
   }
 
@@ -476,15 +477,23 @@ class ConnectionSpecTest {
   }
 
   @Test
-  fun noNamedGroups() {
-    assertFailsWith<IllegalArgumentException> {
-      ConnectionSpec
-        .Builder(ConnectionSpec.MODERN_TLS)
-        .namedGroups(*arrayOf<NamedGroup>())
-        .build()
-    }.also { expected ->
-      assertThat(expected.message)
-        .isEqualTo("At least one named group is required")
+  fun emptyNamedGroupsDisableNegotiation() {
+    val spec = ConnectionSpec.Builder(ConnectionSpec.MODERN_TLS).namedGroups().build()
+    assertThat(spec.namedGroups!!).isEmpty()
+
+    val restored = ConnectionSpec.Builder(spec).defaultNamedGroups().build()
+    assertThat(restored).isEqualTo(ConnectionSpec.MODERN_TLS)
+  }
+
+  @Test
+  fun applyEmptyNamedGroups() {
+    platform.assumeJdk9()
+    assumeTrue(majorVersion >= 20)
+
+    val spec = ConnectionSpec.Builder(ConnectionSpec.MODERN_TLS).namedGroups().build()
+    (SSLSocketFactory.getDefault().createSocket() as SSLSocket).use { socket ->
+      applyConnectionSpec(spec, socket, isFallback = false)
+      assertThat(socket.sslParameters.namedGroups.toList()).isEmpty()
     }
   }
 
