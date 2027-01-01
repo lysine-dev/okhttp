@@ -277,5 +277,5 @@ limitations under the License.
  [post_example]: https://raw.github.com/lysine-dev/okhttp/master/samples/guide/src/main/java/okhttp3/guide/PostExample.java
  [r8_proguard]: https://lysine.dev/okhttp/features/r8_proguard/
  [recipes]: https://lysine.dev/okhttp/recipes/
- [snap]: https://s01.oss.sonatype.org/content/repositories/snapshots/
- [tls_history]: https://lysine.dev/okhttp/tls_configuration_history/
+ [snap]: https://central.sonatype.com/repository/maven-snapshots/
+[tls_history]: https://lysine.dev/okhttp/tls_configuration_history/
