@@ -1190,7 +1190,9 @@ public class MockWebServer : Closeable {
       response: MockResponse,
     ) {
       val settings = response.settings
-      stream.connection.setSettings(settings)
+      if (settings.size() > 0) {
+        stream.connection.setSettings(settings)
+      }
 
       val bodyDelayNanos = response.bodyDelayNanos
       val trailers = response.trailers
