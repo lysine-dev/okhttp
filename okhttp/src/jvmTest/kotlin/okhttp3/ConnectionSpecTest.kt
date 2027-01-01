@@ -31,6 +31,7 @@ import okhttp3.internal.applyConnectionSpec
 import okhttp3.internal.platform.Platform.Companion.isAndroid
 import okhttp3.testing.PlatformRule
 import okhttp3.testing.PlatformVersion.majorVersion
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
 
@@ -429,7 +430,7 @@ class ConnectionSpecTest {
         .build()
     assertThat(connectionSpec.toString()).isEqualTo(
       "ConnectionSpec(cipherSuites=[all enabled], tlsVersions=[all enabled], " +
-        "supportsTlsExtensions=true)",
+        "namedGroups=[default], supportsTlsExtensions=true)",
     )
   }
 
@@ -443,7 +444,117 @@ class ConnectionSpecTest {
         .build()
     assertThat(connectionSpec.toString()).isEqualTo(
       "ConnectionSpec(cipherSuites=[SSL_RSA_WITH_RC4_128_MD5], tlsVersions=[TLS_1_2], " +
-        "supportsTlsExtensions=true)",
+        "namedGroups=[default], supportsTlsExtensions=true)",
     )
+  }
+
+  @Test
+  fun namedGroupsDefaultsToNull() {
+    assertThat(ConnectionSpec.MODERN_TLS.namedGroups).isNull()
+  }
+
+  @Test
+  fun namedGroupsTyped() {
+    val spec =
+      ConnectionSpec
+        .Builder(ConnectionSpec.MODERN_TLS)
+        .namedGroups(NamedGroup.X25519MLKEM768, NamedGroup.X25519, NamedGroup.SECP256R1)
+        .build()
+    assertThat(spec.namedGroups!!)
+      .containsExactly(NamedGroup.X25519MLKEM768, NamedGroup.X25519, NamedGroup.SECP256R1)
+  }
+
+  @Test
+  fun namedGroupsArbitraryName() {
+    // forJavaName accepts group names not yet modelled by NamedGroup.
+    val futureGroup = NamedGroup.forJavaName("FutureGroup")
+    val spec =
+      ConnectionSpec
+        .Builder(ConnectionSpec.MODERN_TLS)
+        .namedGroups(NamedGroup.X25519MLKEM768, futureGroup)
+        .build()
+    assertThat(spec.namedGroups!!).containsExactly(NamedGroup.X25519MLKEM768, futureGroup)
+  }
+
+  @Test
+  fun emptyNamedGroupsDisableNegotiation() {
+    val spec = ConnectionSpec.Builder(ConnectionSpec.MODERN_TLS).namedGroups().build()
+    assertThat(spec.namedGroups!!).isEmpty()
+
+    val restored = ConnectionSpec.Builder(spec).defaultNamedGroups().build()
+    assertThat(restored).isEqualTo(ConnectionSpec.MODERN_TLS)
+  }
+
+  @Test
+  fun applyEmptyNamedGroups() {
+    platform.assumeJdk9()
+    assumeTrue(majorVersion >= 20)
+
+    val spec = ConnectionSpec.Builder(ConnectionSpec.MODERN_TLS).namedGroups().build()
+    (SSLSocketFactory.getDefault().createSocket() as SSLSocket).use { socket ->
+      applyConnectionSpec(spec, socket, isFallback = false)
+      assertThat(socket.sslParameters.namedGroups.toList()).isEmpty()
+    }
+  }
+
+  @Test
+  fun namedGroupsForCleartextThrows() {
+    assertFailsWith<IllegalArgumentException> {
+      ConnectionSpec
+        .Builder(false)
+        .namedGroups(NamedGroup.X25519MLKEM768)
+    }
+  }
+
+  @Test
+  fun applyNamedGroups() {
+    platform.assumeNotConscrypt()
+    platform.assumeNotBouncyCastle()
+
+    val spec =
+      ConnectionSpec
+        .Builder(ConnectionSpec.MODERN_TLS)
+        .namedGroups(NamedGroup.X25519MLKEM768, NamedGroup.X25519, NamedGroup.SECP256R1)
+        .build()
+    val socket = SSLSocketFactory.getDefault().createSocket() as SSLSocket
+    applyConnectionSpec(spec, socket, isFallback = false)
+
+    if (majorVersion >= 20) {
+      assertThat(socket.sslParameters.namedGroups.toList())
+        .containsExactly("X25519MLKEM768", "x25519", "secp256r1")
+    }
+  }
+
+  @Test
+  fun namedGroupRejectsBlankNames() {
+    for (name in listOf("", " ", "\t\n", "\u2003")) {
+      assertFailsWith<IllegalArgumentException> { NamedGroup.forJavaName(name) }
+    }
+  }
+
+  @Test
+  fun namedGroupsIgnoreCase() {
+    assertThat(NamedGroup.forJavaName("SeCp384R1").javaName).isEqualTo("secp384r1")
+    assertThat(NamedGroup.forJavaName("x25519mlkem768").javaName).isEqualTo("X25519MLKEM768")
+
+    val first = NamedGroup.forJavaName("FutureGroup")
+    val second = NamedGroup.forJavaName("futuregroup")
+    assertThat(first.javaName).isEqualTo("FutureGroup")
+    assertThat(first).isEqualTo(second)
+    assertThat(first.hashCode()).isEqualTo(second.hashCode())
+
+    val a = ConnectionSpec.Builder(ConnectionSpec.MODERN_TLS).namedGroups(first).build()
+    val b = ConnectionSpec.Builder(ConnectionSpec.MODERN_TLS).namedGroups(second).build()
+    assertThat(a).isEqualTo(b)
+    assertThat(a.hashCode()).isEqualTo(b.hashCode())
+  }
+
+  @Test
+  fun namedGroupsRoundTrip() {
+    // Known names intern to the shared constants. Unknown names create a preserved instance.
+    assertThat(NamedGroup.forJavaName("X25519MLKEM768")).isEqualTo(NamedGroup.X25519MLKEM768)
+    assertThat(NamedGroup.forJavaName("x25519")).isEqualTo(NamedGroup.X25519)
+    assertThat(NamedGroup.forJavaName("nope").javaName).isEqualTo("nope")
+    assertThat(NamedGroup.forJavaName("nope")).isEqualTo(NamedGroup.forJavaName("nope"))
   }
 }

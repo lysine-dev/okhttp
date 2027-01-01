@@ -33,7 +33,7 @@ import okio.ByteString
 /**
  * Socket adapter for Android 17+ platform TLS APIs.
  *
- * Specifically supports setEchConfigList for ECH goodness.
+ * Specifically supports setEchConfigList for ECH goodness, and SSLParameters.setNamedGroups.
  */
 @SuppressLint("NewApi")
 @SuppressSignatureCheck
@@ -94,6 +94,22 @@ class Android17SocketAdapter
           SSLSockets.setEchConfigList(sslSocket, echConfig)
         }
       }
+    }
+
+    override fun configureNamedGroups(
+      sslSocket: SSLSocket,
+      namedGroups: Array<String>,
+    ) {
+      // SSLParameters.setNamedGroups was added to Android in API 37.
+      val sslParameters =
+        try {
+          sslSocket.sslParameters
+        } catch (iae: IllegalArgumentException) {
+          // Same Conscrypt getSSLParameters() failure as in configureTlsExtensions.
+          throw IOException("Android internal error", iae)
+        }
+      sslParameters.namedGroups = namedGroups
+      sslSocket.sslParameters = sslParameters
     }
 
     @SuppressSignatureCheck

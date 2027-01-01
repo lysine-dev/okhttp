@@ -90,6 +90,15 @@ class Android10Platform :
       ?.configureTlsExtensions(sslSocket, hostname, protocols, echConfigList)
   }
 
+  override fun configureNamedGroups(
+    sslSocket: SSLSocket,
+    namedGroups: Array<String>,
+  ) {
+    socketAdapters
+      .find { it.matchesSocket(sslSocket) }
+      ?.configureNamedGroups(sslSocket, namedGroups)
+  }
+
   @SuppressLint("NewApi")
   override fun echRetryPlan(exception: SSLException): EchRetryPlan? {
     if (Build.VERSION.SDK_INT < 37 || exception !is EchConfigMismatchException) return null

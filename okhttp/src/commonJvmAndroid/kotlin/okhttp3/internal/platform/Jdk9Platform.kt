@@ -92,8 +92,6 @@ open class Jdk9Platform : Platform() {
   companion object {
     val isAvailable: Boolean
 
-    val majorVersion = System.getProperty("java.specification.version")?.toIntOrNull()
-
     init {
       isAvailable =
         if (majorVersion != null) {
