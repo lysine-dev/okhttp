@@ -46,47 +46,64 @@ class NamedGroup private constructor(
   /** Returns the name of this named group as used by Java APIs and `jdk.tls.namedGroups`. */
   @get:JvmName("javaName") val javaName: String,
 ) {
-  override fun equals(other: Any?): Boolean = other is NamedGroup && other.javaName == javaName
+  init {
+    require(javaName.isNotBlank()) { "named group must not be blank" }
+  }
 
-  override fun hashCode(): Int = javaName.hashCode()
+  private val lowercaseName = javaName.lowercase()
+
+  override fun equals(other: Any?): Boolean = other is NamedGroup && other.lowercaseName == lowercaseName
+
+  override fun hashCode(): Int = lowercaseName.hashCode()
 
   override fun toString(): String = javaName
 
   companion object {
+    private val knownGroups = mutableMapOf<String, NamedGroup>()
+
+    private fun createWellKnown(javaName: String): NamedGroup {
+      val group = NamedGroup(javaName)
+      knownGroups[group.lowercaseName] = group
+      return group
+    }
+
     // Post-quantum hybrid key exchange (ML-KEM + classical ECDHE), RFC 9794.
-    @JvmField val X25519MLKEM768 = NamedGroup("X25519MLKEM768")
+    @JvmField val X25519MLKEM768 = createWellKnown("X25519MLKEM768")
 
-    @JvmField val SECP256R1MLKEM768 = NamedGroup("SecP256r1MLKEM768")
+    @JvmField val SECP256R1MLKEM768 = createWellKnown("SecP256r1MLKEM768")
 
-    @JvmField val SECP384R1MLKEM1024 = NamedGroup("SecP384r1MLKEM1024")
+    @JvmField val SECP384R1MLKEM1024 = createWellKnown("SecP384r1MLKEM1024")
 
     // Classical elliptic-curve groups.
-    @JvmField val X25519 = NamedGroup("x25519")
+    @JvmField val X25519 = createWellKnown("x25519")
 
-    @JvmField val X448 = NamedGroup("x448")
+    @JvmField val X448 = createWellKnown("x448")
 
-    @JvmField val SECP256R1 = NamedGroup("secp256r1")
+    @JvmField val SECP256R1 = createWellKnown("secp256r1")
 
-    @JvmField val SECP384R1 = NamedGroup("secp384r1")
+    @JvmField val SECP384R1 = createWellKnown("secp384r1")
 
-    @JvmField val SECP521R1 = NamedGroup("secp521r1")
+    @JvmField val SECP521R1 = createWellKnown("secp521r1")
 
     // Finite-field Diffie-Hellman groups, RFC 7919.
-    @JvmField val FFDHE2048 = NamedGroup("ffdhe2048")
+    @JvmField val FFDHE2048 = createWellKnown("ffdhe2048")
 
-    @JvmField val FFDHE3072 = NamedGroup("ffdhe3072")
+    @JvmField val FFDHE3072 = createWellKnown("ffdhe3072")
 
-    @JvmField val FFDHE4096 = NamedGroup("ffdhe4096")
+    @JvmField val FFDHE4096 = createWellKnown("ffdhe4096")
 
-    @JvmField val FFDHE6144 = NamedGroup("ffdhe6144")
+    @JvmField val FFDHE6144 = createWellKnown("ffdhe6144")
 
-    @JvmField val FFDHE8192 = NamedGroup("ffdhe8192")
+    @JvmField val FFDHE8192 = createWellKnown("ffdhe8192")
 
     /**
      * Returns the named group for [javaName]. Names that aren't enumerated here are supported too.
-     * Two instances with the same [javaName] are equal.
+     * Names are compared case-insensitively. Known groups use their standard spelling, and
+     * unknown groups retain the supplied spelling.
+     *
+     * @throws IllegalArgumentException if [javaName] is blank.
      */
     @JvmStatic
-    fun forJavaName(javaName: String): NamedGroup = NamedGroup(javaName)
+    fun forJavaName(javaName: String): NamedGroup = knownGroups[javaName.lowercase()] ?: NamedGroup(javaName)
   }
 }

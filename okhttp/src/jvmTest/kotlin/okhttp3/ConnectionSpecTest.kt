@@ -526,6 +526,30 @@ class ConnectionSpecTest {
   }
 
   @Test
+  fun namedGroupRejectsBlankNames() {
+    for (name in listOf("", " ", "\t\n", "\u2003")) {
+      assertFailsWith<IllegalArgumentException> { NamedGroup.forJavaName(name) }
+    }
+  }
+
+  @Test
+  fun namedGroupsIgnoreCase() {
+    assertThat(NamedGroup.forJavaName("SeCp384R1").javaName).isEqualTo("secp384r1")
+    assertThat(NamedGroup.forJavaName("x25519mlkem768").javaName).isEqualTo("X25519MLKEM768")
+
+    val first = NamedGroup.forJavaName("FutureGroup")
+    val second = NamedGroup.forJavaName("futuregroup")
+    assertThat(first.javaName).isEqualTo("FutureGroup")
+    assertThat(first).isEqualTo(second)
+    assertThat(first.hashCode()).isEqualTo(second.hashCode())
+
+    val a = ConnectionSpec.Builder(ConnectionSpec.MODERN_TLS).namedGroups(first).build()
+    val b = ConnectionSpec.Builder(ConnectionSpec.MODERN_TLS).namedGroups(second).build()
+    assertThat(a).isEqualTo(b)
+    assertThat(a.hashCode()).isEqualTo(b.hashCode())
+  }
+
+  @Test
   fun namedGroupsRoundTrip() {
     // Known names intern to the shared constants. Unknown names create a preserved instance.
     assertThat(NamedGroup.forJavaName("X25519MLKEM768")).isEqualTo(NamedGroup.X25519MLKEM768)

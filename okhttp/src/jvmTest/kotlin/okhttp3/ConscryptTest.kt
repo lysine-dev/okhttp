@@ -121,6 +121,12 @@ class ConscryptTest {
     assertThat(groupName).isEqualTo("X25519")
   }
 
+  @Test
+  fun namedGroupsMixedCase() {
+    val groupName = negotiatedGroupName(NamedGroup.forJavaName("X25519mlkem768"))
+    assertThat(groupName).isEqualTo("X25519MLKEM768")
+  }
+
   /** Conscrypt accepts the JDK name `secp384r1`, but reports the negotiated group as `P-384`. */
   @Test
   fun namedGroupsJdkNameForNistCurve() {
