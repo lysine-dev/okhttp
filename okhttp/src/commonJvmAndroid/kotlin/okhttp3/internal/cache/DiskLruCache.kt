@@ -887,6 +887,7 @@ class DiskLruCache(
   ) {
     internal val written: BooleanArray? = if (entry.readable) null else BooleanArray(valueCount)
     private var done: Boolean = false
+    private var detached: Boolean = false
 
     /**
      * Prevents this editor from completing normally. This is necessary either when the edit causes
@@ -896,6 +897,9 @@ class DiskLruCache(
      */
     internal fun detach() {
       if (entry.currentEditor == this) {
+        // Cleanup can fail (for example, if the thread is interrupted). Even then, a later commit
+        // must not publish what this editor wrote.
+        detached = true
         if (civilizedFileSystem) {
           completeEdit(this, false) // Delete it now.
         } else {
@@ -911,7 +915,7 @@ class DiskLruCache(
     fun newSource(index: Int): Source? {
       synchronized(this@DiskLruCache) {
         check(!done)
-        if (!entry.readable || entry.currentEditor != this || entry.zombie) {
+        if (!entry.readable || entry.currentEditor != this || entry.zombie || detached) {
           return null
         }
         return try {
@@ -930,7 +934,7 @@ class DiskLruCache(
     fun newSink(index: Int): Sink {
       synchronized(this@DiskLruCache) {
         check(!done)
-        if (entry.currentEditor != this) {
+        if (entry.currentEditor != this || detached) {
           return blackholeSink()
         }
         if (!entry.readable) {
@@ -960,7 +964,7 @@ class DiskLruCache(
       synchronized(this@DiskLruCache) {
         check(!done)
         if (entry.currentEditor == this) {
-          completeEdit(this, true)
+          completeEdit(this, !detached)
         }
         done = true
       }
