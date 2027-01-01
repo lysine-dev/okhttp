@@ -29,7 +29,6 @@ import java.util.logging.Level
 import java.util.logging.LogManager
 import java.util.logging.LogRecord
 import java.util.logging.Logger
-import okhttp3.OkHttpClientTestRule.Companion.plus
 import okhttp3.internal.buildConnectionPool
 import okhttp3.internal.concurrent.TaskRunner
 import okhttp3.internal.concurrent.withLock
@@ -66,72 +65,38 @@ class OkHttpClientTestRule :
   var logger: Logger? = null
 
   var recordEvents = true
-  var recordTaskRunner = false
-  var recordFrames = false
-  var recordSslDebug = false
 
-  private val sslExcludeFilter =
-    Regex(
-      buildString {
-        append("^(?:")
-        append(
-          listOf(
-            "Inaccessible trust store",
-            "trustStore is",
-            "Reload the trust store",
-            "Reload trust certs",
-            "Reloaded",
-            "adding as trusted certificates",
-            "Ignore disabled cipher suite",
-            "Ignore unsupported cipher suite",
-          ).joinToString(separator = "|"),
-        )
-        append(").*")
-      },
+  private val taskRunnerLogHandler = TestLogHandler(Logger.getLogger(TaskRunner::class.java.name))
+  var recordTaskRunner by taskRunnerLogHandler::enabled
+
+  private val framesLogHandler = TestLogHandler(Logger.getLogger(Http2::class.java.name))
+  var recordFrames by framesLogHandler::enabled
+
+  private val sslDebugLogHandler =
+    TestLogHandler(
+      logger = Logger.getLogger("javax.net.ssl"),
+      excludeFilter =
+        Regex(
+          buildString {
+            append("^(?:")
+            append(
+              listOf(
+                "Inaccessible trust store",
+                "trustStore is",
+                "Reload the trust store",
+                "Reload trust certs",
+                "Reloaded",
+                "adding as trusted certificates",
+                "Ignore disabled cipher suite",
+                "Ignore unsupported cipher suite",
+              ).joinToString(separator = "|"),
+            )
+            append(").*")
+          },
+        ),
+      logFirstParameter = true,
     )
-
-  private val testLogHandler =
-    object : Handler() {
-      override fun publish(record: LogRecord) {
-        val recorded =
-          when (record.loggerName) {
-            TaskRunner::class.java.name -> recordTaskRunner
-            Http2::class.java.name -> recordFrames
-            "javax.net.ssl" -> recordSslDebug && !sslExcludeFilter.matches(record.message)
-            else -> false
-          }
-
-        if (recorded) {
-          synchronized(clientEventsList) {
-            clientEventsList.add(record.message)
-
-            if (record.loggerName == "javax.net.ssl") {
-              val parameters = record.parameters
-
-              if (parameters != null) {
-                clientEventsList.add(parameters.first().toString())
-              }
-            }
-          }
-        }
-      }
-
-      override fun flush() {
-      }
-
-      override fun close() {
-      }
-    }.apply {
-      level = Level.FINEST
-    }
-
-  private fun applyLogger(fn: Logger.() -> Unit) {
-    Logger.getLogger(OkHttpClient::class.java.`package`.name).fn()
-    Logger.getLogger(OkHttpClient::class.java.name).fn()
-    Logger.getLogger(Http2::class.java.name).fn()
-    Logger.getLogger(TaskRunner::class.java.name).fn()
-    Logger.getLogger("javax.net.ssl").fn()
-  }
+  var recordSslDebug by sslDebugLogHandler::enabled
 
   fun wrap(eventListener: EventListener) =
     EventListener.Factory {
@@ -271,12 +236,6 @@ class OkHttpClientTestRule :
     }
 
     taskQueuesWereIdle = TaskRunner.INSTANCE.activeQueues().isEmpty()
-
-    applyLogger {
-      addHandler(testLogHandler)
-      level = Level.FINEST
-      useParentHandlers = false
-    }
   }
 
   @SuppressLint("NewApi")
@@ -334,6 +293,57 @@ class OkHttpClientTestRule :
   }
 
   fun recordedConnectionEventTypes(): List<String> = connectionListener.recordedEventTypes()
+
+  /**
+   * Capture logs for analysis. This turns down logging when it isn't enabled because SSL logging
+   * can be quite expensive.
+   */
+  private inner class TestLogHandler(
+    private val logger: Logger,
+    private val excludeFilter: Regex? = null,
+    private val logFirstParameter: Boolean = false,
+  ) : Handler() {
+    var enabled: Boolean
+      get() = this in logger.handlers
+      set(value) {
+        val oldValue = this in logger.handlers
+        if (value == oldValue) return
+        if (value) {
+          logger.level = Level.FINEST
+          logger.addHandler(this)
+        } else {
+          logger.level = Level.INFO
+          logger.removeHandler(this)
+        }
+      }
+
+    init {
+      level = Level.FINEST
+      logger.useParentHandlers = false
+    }
+
+    override fun publish(record: LogRecord) {
+      if (excludeFilter?.matches(record.message) == true) return
+
+      synchronized(clientEventsList) {
+        clientEventsList.add(record.message)
+
+        if (logFirstParameter) {
+          val parameters = record.parameters
+
+          if (parameters != null) {
+            clientEventsList.add(parameters.first().toString())
+          }
+        }
+      }
+    }
+
+    override fun flush() {
+    }
+
+    override fun close() {
+    }
+  }
 
   companion object {
     /**
